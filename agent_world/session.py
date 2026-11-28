@@ -678,8 +678,9 @@ class SimulationSession:
         return None
 
     def _quota_wake_reason(self, *, probe: bool) -> str | None:
-        control = Path(self.writer.events_path).parent / "operator-control.json"
-        if read_control(control) == "wake":
+        events_path = getattr(self.writer, "events_path", None)
+        control = Path(events_path).parent / "operator-control.json" if events_path else None
+        if control is not None and read_control(control) == "wake":
             atomic_write_json(control, {"action": "run"}, fsync=True)
             return "operator_wake"
         if probe and provider_quota_available(self.brains.values()):
