@@ -342,9 +342,27 @@ def _evidence_root(job: dict[str, Any]) -> Path:
     return Path(job["source_root"]).resolve()
 
 
+def _launch_source(job: dict[str, Any], cell: dict[str, Any]) -> Path | None:
+    """The cell's pinned checkout when it is still at the job's launch commit.
+
+    source_root is the live checkout, which can move on while a long run is
+    paused; scoring there would compare the run against newer code. The cell
+    worktree was created at the launch commit and never advances.
+    """
+    worktree, commit = cell.get("worktree"), job.get("launch_commit")
+    if not worktree or not commit or not (Path(worktree) / "agent_world/run_report.py").is_file():
+        return None
+    try:
+        head = subprocess.run(["git", "-C", worktree, "rev-parse", "HEAD"], capture_output=True,
+                              text=True, check=True, timeout=30).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(worktree).resolve() if head == commit else None
+
+
 def _write_job_report(job: dict[str, Any], cell: dict[str, Any], stem: Path) -> dict[str, Any]:
     """Score with the original simulation source even after orchestration recovery."""
-    source = Path(job.get("source_root") or Path(__file__).resolve().parent.parent).resolve()
+    source = _launch_source(job, cell) or Path(job.get("source_root") or Path(__file__).resolve().parent.parent).resolve()
     if source != Path(__file__).resolve().parent.parent:
         if not (source / "agent_world/run_report.py").is_file():
             raise ValueError(f"Original report source is unavailable: {source}")

@@ -90,6 +90,21 @@ class FinalizationRootTests(unittest.TestCase):
             self.assertEqual(run.call_args.kwargs["cwd"], source)
             self.assertEqual(run.call_args.args[0][-2:], [str(stem), "60"])
 
+    def test_report_generation_prefers_the_cell_checkout_at_the_launch_commit(self):
+        import subprocess
+        from agent_world.run_finalization import _launch_source
+        with tempfile.TemporaryDirectory() as temp:
+            worktree = Path(temp) / "cell"
+            (worktree / "agent_world").mkdir(parents=True)
+            (worktree / "agent_world/run_report.py").write_text("")
+            git = lambda *a: subprocess.run(["git", "-C", str(worktree), *a], check=True, capture_output=True, text=True).stdout.strip()
+            git("init", "-q"); git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "launch")
+            launch = git("rev-parse", "HEAD")
+            cell = {"worktree": str(worktree), "target_ticks": 80}
+            self.assertEqual(_launch_source({"launch_commit": launch}, cell), worktree.resolve())
+            self.assertIsNone(_launch_source({"launch_commit": "0" * 40}, cell))
+            self.assertIsNone(_launch_source({"launch_commit": launch}, {"target_ticks": 80}))
+
     def test_leaderboard_uses_simulation_source_before_recovery_tooling(self):
         from agent_world.leaderboard import LeaderboardStore
         from unittest.mock import Mock
