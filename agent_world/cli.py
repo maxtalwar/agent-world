@@ -368,6 +368,12 @@ def build_parser() -> argparse.ArgumentParser:
     )
     resume_parser.add_argument("run_id")
 
+    wake_parser = subparsers.add_parser(
+        "wake",
+        help="End a managed run's quota wait early, for example after a plan limit was reset.",
+    )
+    wake_parser.add_argument("run_id")
+
     finalize_parser = subparsers.add_parser(
         "finalize",
         help="Run protocol-aware accounting and readiness finalization for a managed benchmark.",
@@ -518,6 +524,10 @@ def main(argv: list[str] | None = None) -> None:
         _managed_status(args)
     elif args.command == "resume":
         _managed_resume(args)
+    elif args.command == "wake":
+        from agent_world.managed_runs import wake_job
+        woken = wake_job(args.run_id)
+        print(f"Wake requested: {', '.join(woken)}" if woken else "No unfinished cells to wake.")
     elif args.command == "finalize":
         _managed_finalize(args)
     elif args.command == "replay":

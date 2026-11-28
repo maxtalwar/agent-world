@@ -776,6 +776,23 @@ def job_status(run_id: str, root: Path | None = None) -> dict[str, Any]:
     }
 
 
+def wake_job(run_id: str) -> list[str]:
+    """Ask every unfinished cell waiting on a provider quota to retry now.
+
+    A running cell checks the request between bounded waits, then retries its
+    pending tick; the world does not advance unless the retry succeeds. Cells
+    that are not waiting simply clear the request on their next quota check.
+    """
+    job = load_job(run_id)
+    woken = []
+    for cell in job["cells"]:
+        if cell_status(cell)["state"] == "completed" or not cell.get("events"):
+            continue
+        atomic_write_json(Path(cell["events"]).parent / "operator-control.json", {"action": "wake"}, fsync=True)
+        woken.append(cell["id"])
+    return woken
+
+
 def resume_job(run_id: str) -> dict[str, Any]:
     initial = load_job(run_id)
     if initial.get("deferral", {}).get("status") == "deferred":

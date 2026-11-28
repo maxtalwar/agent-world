@@ -17,6 +17,7 @@ from agent_world.brain_factory import BrainSpec, PopulationSpec, create_populati
 from agent_world.brain_runtime import BrainRuntime
 from agent_world.codex_brain import summarize_plan_usage
 from agent_world.io import atomic_write_json
+from agent_world.managed_observer import read_control
 from agent_world.metrics import (
     event_matches_failure,
     is_authentication_detail,
@@ -37,6 +38,49 @@ from agent_world.runner import (
 )
 from agent_world.world import WorldEngine
 
+
+
+# How often a quota wait checks whether the provider limit has already lifted.
+QUOTA_AVAILABILITY_PROBE_SECONDS = 300.0
+
+
+def provider_quota_available(brains) -> bool:
+    """True only if every plan-billed connector reports usage below its limit.
+
+    Reads the same no-inference usage endpoints used for scheduling. Unknown
+    connectors or any read failure count as unavailable, so the wait continues.
+    """
+    from agent_world.claude_brain import ClaudeBrain
+    from agent_world.codex_brain import CodexBrain
+    kinds = {type(brain) for brain in brains}
+    if not kinds or not kinds <= {ClaudeBrain, CodexBrain}:
+        return False
+    try:
+        if ClaudeBrain in kinds:
+            from agent_world.claude_usage import read_claude_usage
+            limits = read_claude_usage().get("limits")
+            if not isinstance(limits, list) or not limits:
+                return False
+            if any(not isinstance(w, dict) or not isinstance(w.get("percent"), (int, float))
+                   or w["percent"] >= 100 for w in limits):
+                return False
+        if CodexBrain in kinds:
+            brain = next(b for b in brains if isinstance(b, CodexBrain))
+            result = brain.capture_plan_usage().get("result")
+            from agent_world.codex_brain import _rate_limit_buckets
+            buckets = _rate_limit_buckets(result) if isinstance(result, dict) else {}
+            if not buckets:
+                return False
+            for bucket in buckets.values():
+                if bucket.get("rateLimitReachedType"):
+                    return False
+                for window in ("primary", "secondary"):
+                    used = (bucket.get(window) or {}).get("usedPercent")
+                    if isinstance(used, (int, float)) and used >= 100:
+                        return False
+    except Exception:
+        return False
+    return True
 
 @dataclass
 class SessionResult:
@@ -578,10 +622,10 @@ class SimulationSession:
             scope="public",
         )
         self.flush()
-        self._sleep_for_quota(delay)
+        woke = self._sleep_for_quota(delay) == "wake"
         self._quota_resume_until = 0.0
         self.engine._session_quota_state["resume_at"] = 0.0
-        if delay < required_delay:
+        if delay < required_delay and not woke:
             # The allowance ended before the advertised reset. Preserve the
             # checkpoint without making a known-early provider call.
             return False
@@ -601,16 +645,46 @@ class SimulationSession:
         self.flush()
         return True
 
-    def _sleep_for_quota(self, seconds: float) -> None:
-        # Check operator stop requests between bounded waits; preserve reserved
-        # budget before sleeping so crashes cannot reset the quota allowance.
+    def _sleep_for_quota(self, seconds: float) -> str | None:
+        """Wait out a quota, returning "wake" if it ended early.
+
+        Checks operator stop requests between bounded waits; reserved budget is
+        preserved before sleeping so crashes cannot reset the quota allowance.
+        The wait ends early on an operator wake request, or when the provider's
+        plan usage (read without inference) shows the limit has already lifted,
+        for example after the owner reset it.
+        """
         remaining = seconds
+        since_probe = 0.0
         while remaining > 0:
             if self.before_tick is not None and self.before_tick():
-                return
+                return None
+            reason = self._quota_wake_reason(probe=since_probe >= QUOTA_AVAILABILITY_PROBE_SECONDS)
+            if since_probe >= QUOTA_AVAILABILITY_PROBE_SECONDS:
+                since_probe = 0.0
+            if reason:
+                self.engine.log_event(
+                    "run_quota_wake",
+                    message="Quota wait ended early; retrying the same tick.",
+                    data={"reason": reason, "completed_tick": self.engine.state.tick,
+                          "seconds_left": round(remaining, 1)},
+                    scope="public",
+                )
+                return "wake"
             delay = min(30.0, remaining)
             self._sleep(delay)
             remaining -= delay
+            since_probe += delay
+        return None
+
+    def _quota_wake_reason(self, *, probe: bool) -> str | None:
+        control = Path(self.writer.events_path).parent / "operator-control.json"
+        if read_control(control) == "wake":
+            atomic_write_json(control, {"action": "run"}, fsync=True)
+            return "operator_wake"
+        if probe and provider_quota_available(self.brains.values()):
+            return "provider_quota_available"
+        return None
 
     def start(self) -> None:
         if self._started:
