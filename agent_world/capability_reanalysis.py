@@ -171,7 +171,7 @@ def rescore(root, report_paths, spec):
     except ImportError:
         from benchmark_acceptance import single_seed_admission
     admission = single_seed_admission(root, report_paths)
-    required = [admission["seed"]] if admission else spec["required_seeds"]
+    required = (admission.get("seeds") or [admission["seed"]]) if admission else spec["required_seeds"]
     if sorted(r["seed"] for r in results) != sorted(required):
         raise ValueError("Reanalysis requires exactly the required original seeds")
     if len({r["model"] for r in results}) != 1:

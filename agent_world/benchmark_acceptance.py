@@ -45,18 +45,38 @@ def accepted_report(root, path, report):
 
 
 def single_seed_admission(root, paths):
-    """An exact, hash-bound owner exception; never waives trial integrity."""
+    """An exact, hash-bound owner exception; never waives trial integrity.
+
+    Covers a single seed or, when every listed report has its own entry, an
+    owner-approved subset of the required seeds. A subset returns a combined
+    record whose "seeds" lists the admitted seeds.
+    """
     root = Path(root).resolve()
-    if len(paths) != 1:
+    if not paths:
         return None
-    path = Path(paths[0])
-    path = path.resolve() if path.is_absolute() else (root / path).resolve()
     catalog = root / "data/run-sources.json"
     if not catalog.exists():
         return None
+    admissions = json.loads(catalog.read_text()).get("single_seed_admissions", [])
+    entries = []
+    for value in paths:
+        entry = _report_admission(root, value, admissions)
+        if entry is None:
+            return None
+        entries.append(entry)
+    if len(entries) == 1:
+        return entries[0]
+    if len({e["model"] for e in entries}) != 1 or len({e["seed"] for e in entries}) != len(entries):
+        return None  # A subset admission covers distinct seeds of one model.
+    return {"seeds": sorted(e["seed"] for e in entries), "model": entries[0]["model"],
+            "recipe": entries[0]["recipe"], "entries": entries}
+
+
+def _report_admission(root, value, admissions):
+    path = Path(value)
+    path = path.resolve() if path.is_absolute() else (root / path).resolve()
     relative = str(path.relative_to(root))
-    entry = next((e for e in json.loads(catalog.read_text()).get("single_seed_admissions", [])
-                  if e["report_path"] == relative), None)
+    entry = next((e for e in admissions if e["report_path"] == relative), None)
     if entry is None:
         return None
     report = json.loads(path.read_text())
