@@ -44,7 +44,7 @@ let hiddenColumns=new Set();
 try { const saved=JSON.parse(localStorage.getItem(columnStorageKey)||'[]'); if(Array.isArray(saved))hiddenColumns=new Set(saved.filter(k=>typeof k==='string'&&k!=='model')); } catch {}
 function tableColumns(b) {
   return [['rank','#'],['model','Model'],...b.columns,['cost','Cost / run'],['reasoning','Reasoning tokens / decision'],
-    ...(b.recipe==='participant-v8-revised'?[['mean_decision_seconds','Time / decision']]:[])];
+    ...(['participant-v8-revised','participant-v9'].includes(b.recipe)?[['mean_decision_seconds','Time / decision']]:[])];
 }
 function visibleColumns(b){return tableColumns(b).filter(([k])=>!hiddenColumns.has(k));}
 function setColumnVisible(key,visible){
