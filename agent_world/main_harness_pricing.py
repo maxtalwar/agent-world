@@ -25,6 +25,8 @@ RATES = {
     "claude-haiku-3-5": rates(.8, .08, 1, 4),
     **{m: rates(10, 1, 12.5, 50) for m in ["claude-fable-5", "claude-mythos-5"]},
     **{m: rates(10, .25, 12.5, 50) for m in ["claude-fable-5-1", "claude-mythos-5-1"]},
+    # Third-party trackers citing Anthropic, 2026-11-29: 20% below Fable 5.1.
+    "claude-fable-5-2": rates(8, .2, 10, 40),
     "gpt-5.6-sol": rates(4, .4, 5, 20),
     # Standard short-context (<=272K input) tier, verified 2026-10-19.
     "gpt-6.1-sol": rates(2, .1, 2, 10),
