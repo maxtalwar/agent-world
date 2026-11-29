@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "gpt-6-2-sol-v9-20261128",
+  "kind": "benchmark",
+  "protocol": "participant-v9",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.2-sol",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11,
+    41,
+    73
+  ],
+  "runtime": {
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    }
+  },
+  "source": {
+    "commit": "bd37d867cebb58ba2f0cafee3a5ed4254a638b21"
+  }
+}
