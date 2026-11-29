@@ -35,4 +35,5 @@ class SingleSeedAdmissionTests(unittest.TestCase):
             catalog.write_text(json.dumps({"single_seed_admissions":entries}))
             admission=single_seed_admission(root,paths)
             self.assertEqual((admission["seeds"],admission["model"]),([11,41],"fable"))
+            self.assertIn("reason",admission)
 

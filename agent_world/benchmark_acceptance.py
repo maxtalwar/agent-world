@@ -68,8 +68,9 @@ def single_seed_admission(root, paths):
         return entries[0]
     if len({e["model"] for e in entries}) != 1 or len({e["seed"] for e in entries}) != len(entries):
         return None  # A subset admission covers distinct seeds of one model.
+    reasons = list(dict.fromkeys(e.get("reason", "") for e in entries if e.get("reason")))
     return {"seeds": sorted(e["seed"] for e in entries), "model": entries[0]["model"],
-            "recipe": entries[0]["recipe"], "entries": entries}
+            "recipe": entries[0]["recipe"], "reason": "; ".join(reasons), "entries": entries}
 
 
 def _report_admission(root, value, admissions):
