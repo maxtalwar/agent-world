@@ -27,6 +27,10 @@ masqueraded as model behavior — append an entry.** Rules:
 
 
 
+## 2026-11-29 - On v9, GPT-6.1 Sol beat Opus 5.5 by investing; Opus talked and foraged
+
+**GPT-6.1 Sol (65.1) overtook Opus 5.5 (56.1) on certified participant-v9 by using the investment mechanics Opus ignored, reversing their v8.1 order (Opus 89.9, Sol 81.5).** Seeds 11/41/73, low effort (`gpt-6-1-sol-v9-20261128`, `claude-opus-5-5-v9-20261127`). Sol built 6-9 farm plots per seed, tended them 12-55 times, made 15-30 batches of preserved food and 1-5 tools, and stored food; it took 297-506 food per run and almost no hunger damage (0-2 hunger ticks). Opus built 1-2 farm plots, tended 0-11 times, made 0-3 batches of preserved food, stored almost nothing, and took 150-200 food per run with 35-41 hunger ticks per seed, concentrated in the second year. Opus built shelters earlier (tick 14-16 against Sol's 21-29), so Sol lost more in the first winter, but Sol's second winter cost 49-80 health points against Opus's 69-249. Opus also sent roughly four to six times as many messages (571-615 per run against 106-175) without trading more. Per seed, Opus won seed 11 (60.0 to 57.7) and Sol won 41 and 73; the 9-point gap is near v9's run-to-run noise. Model behavior, not harness: same recipe, seeds, and scoring; Sol ran on Codex and Opus on Claude Code.
+
 ## 2026-11-28 - v9 opened the top of the board but pushed mid-tier Claude models to the floor
 
 **On certified participant-v9, Opus 5.5 scored 56.1 while Sonnet 5.5 (5.9) and Haiku 5.5 (0.4) nearly collapsed, though all three were within 60 points of each other on v8.1 (89.9, 31.4, 30.4).** Runs `claude-{opus,sonnet,haiku}-5-5-v9-20261127`, seeds 11, 41, 73 at low effort, all clean. Sonnet ended with 6, 2, and 4 of 10 agents alive and Haiku with 3, 0, and 2; Sonnet's Execution fell to 80.2. v9 now separates the top well but compresses everything below a strong model toward zero, so it may not rank weaker models against each other. Model behavior, not harness: same connector, seeds, and source commit for all three.
