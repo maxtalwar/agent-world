@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at_utc": "2026-11-29T00:00:00Z",
+  "updated_at_utc": "2026-11-29T01:30:00Z",
   "suite": "participant-v6",
   "scoring_revision": 2,
   "experiments": [
@@ -1429,6 +1429,29 @@
           "kind": "benchmark_trial"
         }
       ]
+    },
+    {
+      "model_key": "claude-fable-5-participant-v9",
+      "model_id": "claude-fable-5",
+      "label": "Fable 5",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Provisional: seeds 11 and 41 only, owner-approved because of cost; seed 73 not run. Low effort. Re-finalized with the launch-commit checkout (5dd6b8e).",
+      "runs": [
+        {
+          "run_id": "claude-fable-5-v9-20261128:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/claude-fable-5-v9-20261128/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "claude-fable-5-v9-20261128:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/claude-fable-5-v9-20261128/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ]
     }
   ],
   "benchmark_acceptances": [
@@ -1752,6 +1775,26 @@
       "seed": 41,
       "approved_at": "2026-09-11",
       "reason": "Authorized provisional seed-41 admission under the 2026-09-09 Fable policy and 2026-09-11 event-worker instruction to admit qualifying results; not replicated certification."
+    },
+    {
+      "report_path": "runs/managed/claude-fable-5-v9-20261128/seed-11/run-report.json",
+      "report_sha256": "2442bd7a21baaac90c45d2e75e4aa1f59e0f856d279b9ab2956ccc31a0150899",
+      "model": "claude-fable-5",
+      "recipe": "participant-v9",
+      "recipe_sha256": "20677b3d4b8a1b561a0d4ff98a2ab05b284fe207de81403a44c0c2731be4f31a",
+      "seed": 11,
+      "approved_at": "2026-11-29",
+      "reason": "Owner-approved provisional two-seed admission (seeds 11 and 41) because of Fable cost; seed 73 not run. Not certified."
+    },
+    {
+      "report_path": "runs/managed/claude-fable-5-v9-20261128/seed-41/run-report.json",
+      "report_sha256": "400dfec92f6780239de80ec98d7e7fdece4d86b2dfae5b2033c808620d5ebc48",
+      "model": "claude-fable-5",
+      "recipe": "participant-v9",
+      "recipe_sha256": "20677b3d4b8a1b561a0d4ff98a2ab05b284fe207de81403a44c0c2731be4f31a",
+      "seed": 41,
+      "approved_at": "2026-11-29",
+      "reason": "Owner-approved provisional two-seed admission (seeds 11 and 41) because of Fable cost; seed 73 not run. Not certified."
     }
   ],
   "pricing_review": {

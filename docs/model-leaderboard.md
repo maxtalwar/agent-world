@@ -6,8 +6,11 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 |---|---:|---:|---:|---:|---:|
 | GPT-6.1 Sol | 65.1 | 95.1 | 183.6 | $12.35 | 20.57s |
 | Opus 5.5 | 56.1 | 94.2 | 137.2 | $20.24 | 4.96s |
+| Fable 5† | 13.1 | 87.6 | 141.4 | $63.79 | 13.72s |
 | Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $6.32 | 2.67s |
 | Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.58 | 5.31s |
+
+† Provisional: owner-approved two-seed result (seeds 11 and 41); seed 73 not run.
 
 ## participant-v8-revised
 
