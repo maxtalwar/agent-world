@@ -65,6 +65,20 @@ LABS = {
 }
 
 
+def checked_mean_seconds(root, run_id):
+    """Mean seconds per successful decision from the run's sequential timing check, if any.
+
+    Benchmarks run decisions in parallel and some providers slow every call under
+    load; the check replays recorded prompts one at a time, so it is comparable.
+    """
+    try:
+        decisions = json.loads((Path(root) / "runs/jobs" / run_id / "timing-probe.json").read_text())["decisions"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    seconds = [d["seconds"] for d in decisions if not d.get("failure_kind")]
+    return sum(seconds) / len(seconds) if seconds else None
+
+
 def mean_decision_time(reports):
     """Pool recorded decision durations, not rounded per-seed averages."""
     durations = []
@@ -505,7 +519,7 @@ class LeaderboardStore:
                     "cost": sum(costs) / len(costs) if costs and all(x is not None for x in costs) else None,
                     "reasoning": r.get("mean_reasoning_tokens_per_call"),
                     "reasoning_estimated": r.get("reasoning_tokens_estimated", False),
-                    "latency": None, "mean_decision_seconds": mean_decision_time(reports),
+                    "latency": None, "mean_decision_seconds": checked_mean_seconds(self.root, job["run_id"]) or mean_decision_time(reports),
                     "commit": job.get("launch_commit"),
                     "seed_scores": [{"seed": s["seed"], "scores": {
                         k: v.get("score") for k, v in s["scores"].items()

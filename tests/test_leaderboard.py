@@ -342,3 +342,14 @@ class DecisionTimingTests(unittest.TestCase):
         reports=[{"usage":{"decision_latency":{"complete":True,"decision_seconds":v}}} for v in [[1,3,5],[11]]]
         self.assertEqual(mean_decision_time(reports),5)
         self.assertIsNone(mean_decision_time(reports+[{}]))
+
+    def test_timing_check_uses_successful_sequential_decisions(self):
+        from agent_world.leaderboard import checked_mean_seconds
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIsNone(checked_mean_seconds(root, "demo"))
+            job = Path(root) / "runs/jobs/demo"
+            job.mkdir(parents=True)
+            (job / "timing-probe.json").write_text(json.dumps({"decisions": [
+                {"seconds": 2.0, "failure_kind": None}, {"seconds": 4.0, "failure_kind": None},
+                {"seconds": 90.0, "failure_kind": "timeout"}]}))
+            self.assertEqual(checked_mean_seconds(root, "demo"), 3.0)
