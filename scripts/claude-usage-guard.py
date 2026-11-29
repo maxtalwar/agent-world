@@ -66,31 +66,46 @@ def main():
     parser.add_argument("--day-limit", type=float, default=93.0)
     parser.add_argument("--resume-below", type=float, default=50.0)
     parser.add_argument("--timezone", default="America/Los_Angeles")
-    parser.add_argument("--poll-seconds", type=int, default=60)
+    # The usage endpoint rate-limits frequent readers (the app also polls it).
+    parser.add_argument("--poll-seconds", type=int, default=180)
+    parser.add_argument("--blind-pause-seconds", type=int, default=1200)
     args = parser.parse_args()
     zone = ZoneInfo(args.timezone)
     night_start, night_end = datetime.time(0, 0), datetime.time(8, 30)
     paused = set()
+    last_read = time.time()
+    blind = False  # the current pause came from unreadable usage, not a reading
     while True:
         now = datetime.datetime.now(zone)
+        night = overnight(now, night_start, night_end)
         try:
             used = session_percent()
-        except Exception as exc:  # keep running; never act on unknown usage
+            last_read = time.time()
+        except Exception as exc:
             log(f"usage read failed: {exc}")
-            time.sleep(args.poll_seconds)
-            continue
-        night = overnight(now, night_start, night_end)
+            # By day, unknown usage for too long is treated as being at the limit.
+            if night or time.time() - last_read < args.blind_pause_seconds:
+                time.sleep(args.poll_seconds)
+                continue
+            used = 100.0
+            log("usage unknown too long; treating as at the daytime limit")
+            if not paused:
+                blind = True
+        else:
+            if not paused:
+                blind = False
         if not night and used >= args.day_limit:
             for cell in claude_cells(args.root):
                 if cell not in paused:
                     control(cell, "pause")
                     paused.add(cell)
                     log(f"paused {cell.parent.name}/{cell.name} at {used:.0f}% (daytime)")
-        elif paused and (night or used < args.resume_below):
+        elif paused and (night or used < args.resume_below or blind):
             for cell in sorted(paused):
                 control(cell, "run")
                 log(f"resumed {cell.parent.name}/{cell.name} at {used:.0f}%" + (" (overnight)" if night else ""))
             paused.clear()
+            blind = False
         time.sleep(args.poll_seconds)
 
 
