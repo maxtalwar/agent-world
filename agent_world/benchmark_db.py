@@ -972,6 +972,17 @@ def _pool_recipe_counts(records: list[dict[str, Any]]) -> tuple[dict, dict]:
     return raw, score_benchmark_counts(raw, recipe.id)
 
 
+def _timing_probe_seconds(reference: dict[str, Any]) -> list[float]:
+    path = Path(__file__).resolve().parents[1] / reference["path"]
+    if hashlib.sha256(path.read_bytes()).hexdigest() != reference["sha256"]:
+        raise ValueError(f"Timing probe changed since it was cataloged: {reference['path']}")
+    probe = json.loads(path.read_text())
+    seconds = [d["seconds"] for d in probe["decisions"] if not d.get("failure_kind")]
+    if not seconds:
+        raise ValueError(f"Timing probe has no successful decisions: {reference['path']}")
+    return seconds
+
+
 def _insert_model_results(
     connection: sqlite3.Connection,
     models: list[dict[str, Any]],
@@ -1002,6 +1013,10 @@ def _insert_model_results(
             latency = _latency_summary(
                 [value for item in summaries for value in item["decision_seconds"]]
                 if all(item["complete"] for item in summaries) else [])
+        if model.get("timing_probe"):
+            # A sequential replay of the run's own prompts: time per decision
+            # independent of how many calls the benchmark ran at once.
+            latency = _latency_summary(_timing_probe_seconds(model["timing_probe"]))
 
         calls = sum(record["calls"] for record in records)
         reasoning = sum(record["reasoning_tokens"] for record in records)
