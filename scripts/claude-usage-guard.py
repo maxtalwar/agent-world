@@ -119,6 +119,8 @@ def main():
     # A pause takes effect once in-flight decisions finish; leave room for that.
     parser.add_argument("--pause-lead-seconds", type=int, default=180)
     parser.add_argument("--blind-pause-seconds", type=int, default=1200)
+    parser.add_argument("--daytime-until", type=datetime.datetime.fromisoformat, default=None,
+                        help="Apply the daytime limit overnight too until this time (owner needs Claude).")
     args = parser.parse_args()
     zone = ZoneInfo(args.timezone)
     night_start, night_end = datetime.time(0, 0), datetime.time(8, 30)
@@ -129,6 +131,8 @@ def main():
     while True:
         now = datetime.datetime.now(zone)
         night = overnight(now, night_start, night_end)
+        if args.daytime_until and now < args.daytime_until.astimezone(zone):
+            night = False
         try:
             used = session_percent()
             last_read = time.time()
