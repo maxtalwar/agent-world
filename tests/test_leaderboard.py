@@ -353,3 +353,8 @@ class DecisionTimingTests(unittest.TestCase):
                 {"seconds": 2.0, "failure_kind": None}, {"seconds": 4.0, "failure_kind": None},
                 {"seconds": 90.0, "failure_kind": "timeout"}]}))
             self.assertEqual(checked_mean_seconds(root, "demo"), 3.0)
+
+    def test_v9_boards_wait_for_the_timing_check(self):
+        from agent_world.leaderboard import TIMING_CHECK_RECIPES
+        self.assertIn("participant-v9", TIMING_CHECK_RECIPES)
+        self.assertNotIn("participant-v8-revised", TIMING_CHECK_RECIPES)

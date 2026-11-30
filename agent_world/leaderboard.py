@@ -65,6 +65,11 @@ LABS = {
 }
 
 
+# Boards whose time per decision comes from a sequential timing check. A finished
+# run joins one only once its check exists, so every row's time is comparable.
+TIMING_CHECK_RECIPES = {"participant-v9"}
+
+
 def checked_mean_seconds(root, run_id):
     """Mean seconds per successful decision from the run's sequential timing check, if any.
 
@@ -502,6 +507,10 @@ class LeaderboardStore:
                 admission = single_seed_admission(self.root, [s[0] for s in signatures])
                 if not r.get("certified") and not admission:
                     run["warnings"].append("Awaiting a complete, unique set of required seeds; no replicated rank yet.")
+                    continue
+                if (job.get("recipe") or job.get("protocol")) in TIMING_CHECK_RECIPES \
+                        and checked_mean_seconds(self.root, job["run_id"]) is None:
+                    run["warnings"].append("Awaiting the sequential timing check; not on the board yet.")
                     continue
                 costs = [missing_costs.get(x["seed"]) if missing_costs.get(x["seed"]) is not None
                          else x.get("api_list_cost_usd") for x in r["required_replications"]]

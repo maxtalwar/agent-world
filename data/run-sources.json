@@ -1472,6 +1472,72 @@
         "path": "runs/jobs/claude-fable-5-v9-20261128/timing-probe.json",
         "sha256": "2dd918fab22eb89f2b3b4d847dac3de330a60c1453c4a279330ffb2e8e516a64"
       }
+    },
+    {
+      "model_key": "gpt-6-2-sol-participant-v9",
+      "model_id": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort. Paused between Codex 5-hour windows and auto-resumed from checkpoints.",
+      "runs": [
+        {
+          "run_id": "gpt-6-2-sol-v9-20261128:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/gpt-6-2-sol-v9-20261128/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-2-sol-v9-20261128:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/gpt-6-2-sol-v9-20261128/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-2-sol-v9-20261128:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/gpt-6-2-sol-v9-20261128/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/gpt-6-2-sol-v9-20261128/timing-probe.json",
+        "sha256": "96a74d9ad9235206f2996edd1edcd31523d3eef6fb368d0bbb224c0c18a2a40e"
+      }
+    },
+    {
+      "model_key": "claude-fable-5-2-participant-v9",
+      "model_id": "claude-fable-5-2",
+      "label": "Fable 5.2",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort. Paused for Claude 5-hour windows (daytime headroom guard and quota waits) and auto-resumed from checkpoints.",
+      "runs": [
+        {
+          "run_id": "claude-fable-5-2-v9-20261129:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/claude-fable-5-2-v9-20261129/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "claude-fable-5-2-v9-20261129:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/claude-fable-5-2-v9-20261129/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "claude-fable-5-2-v9-20261129:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/claude-fable-5-2-v9-20261129/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/claude-fable-5-2-v9-20261129/timing-probe.json",
+        "sha256": "a738f4ddef932ab8856cf244c8bcc2eb13d1411fc65056acfdc5270c668e2391"
+      }
     }
   ],
   "benchmark_acceptances": [
