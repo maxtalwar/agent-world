@@ -9,6 +9,7 @@ started (usage below the resume level) or the overnight period begins. Only
 cells this guard paused are resumed. It reads usage without making model calls.
 """
 import argparse
+import subprocess
 import datetime
 import json
 import sys
@@ -27,11 +28,58 @@ def log(message):
     print(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S"), message, flush=True)
 
 
-def session_percent():
+PROBE_DIR = Path.home() / ".cache/agent-world/claude-usage-probe"
+
+
+def probe_percent():
+    """Five-hour utilization reported by a minimal Claude CLI call.
+
+    Every Claude response carries a rate_limit_event with the plan's window
+    utilization. The usage endpoint rate-limits frequent readers, so this is the
+    primary reading; its cost is a two-token Haiku reply.
+    """
+    PROBE_DIR.mkdir(parents=True, exist_ok=True)
+    result = subprocess.run(
+        ["claude", "-p", "--model", "claude-haiku-5-5", "--output-format", "stream-json", "--verbose",
+         "--strict-mcp-config", "--tools", "", "--setting-sources", "", "--no-session-persistence", "Reply ok"],
+        cwd=PROBE_DIR, capture_output=True, text=True, timeout=120)
+    for line in result.stdout.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if event.get("type") == "rate_limit_event":
+            info = event.get("rate_limit_info") or {}
+            window = (info.get("unifiedWindows") or {}).get("five_hour") or {}
+            if "utilization" in window:
+                return 100.0 * float(window["utilization"])
+            if info.get("rateLimitType") == "five_hour" and info.get("status") == "rejected":
+                return 100.0
+    raise ValueError("no five-hour utilization in Claude CLI output")
+
+
+def endpoint_percent():
     for window in read_claude_usage().get("limits", []):
         if window.get("kind") == "session":
             return float(window["percent"])
     raise ValueError("no session window in Claude usage")
+
+
+def session_percent():
+    try:
+        return probe_percent()
+    except Exception as exc:  # fall back to the usage endpoint
+        log(f"CLI usage probe failed: {exc}")
+        return endpoint_percent()
+
+
+def projected(readings, used, lead_seconds):
+    """Usage expected by the time a pause takes effect, from the recent burn rate."""
+    recent = [r for r in readings if r[0] >= readings[-1][0] - 600] if readings else []
+    if len(recent) < 2 or recent[-1][0] <= recent[0][0]:
+        return used
+    rate = max(0.0, (recent[-1][1] - recent[0][1]) / (recent[-1][0] - recent[0][0]))
+    return used + rate * lead_seconds
 
 
 def overnight(now, start, end):
@@ -66,8 +114,10 @@ def main():
     parser.add_argument("--day-limit", type=float, default=93.0)
     parser.add_argument("--resume-below", type=float, default=50.0)
     parser.add_argument("--timezone", default="America/Los_Angeles")
-    # The usage endpoint rate-limits frequent readers (the app also polls it).
-    parser.add_argument("--poll-seconds", type=int, default=180)
+    parser.add_argument("--poll-seconds", type=int, default=60)
+    parser.add_argument("--idle-poll-seconds", type=int, default=300)
+    # A pause takes effect once in-flight decisions finish; leave room for that.
+    parser.add_argument("--pause-lead-seconds", type=int, default=180)
     parser.add_argument("--blind-pause-seconds", type=int, default=1200)
     args = parser.parse_args()
     zone = ZoneInfo(args.timezone)
@@ -75,12 +125,16 @@ def main():
     paused = set()
     last_read = time.time()
     blind = False  # the current pause came from unreadable usage, not a reading
+    readings = []  # (time, percent) since the last window reset
     while True:
         now = datetime.datetime.now(zone)
         night = overnight(now, night_start, night_end)
         try:
             used = session_percent()
             last_read = time.time()
+            readings = [r for r in readings if r[1] <= used] + [(last_read, used)]
+            if len(readings) > 30:
+                readings = readings[-30:]
         except Exception as exc:
             log(f"usage read failed: {exc}")
             # By day, unknown usage for too long is treated as being at the limit.
@@ -94,19 +148,21 @@ def main():
         else:
             if not paused:
                 blind = False
-        if not night and used >= args.day_limit:
+        expected = projected(readings, used, args.pause_lead_seconds)
+        if not night and expected >= args.day_limit:
             for cell in claude_cells(args.root):
                 if cell not in paused:
                     control(cell, "pause")
                     paused.add(cell)
-                    log(f"paused {cell.parent.name}/{cell.name} at {used:.0f}% (daytime)")
+                    log(f"paused {cell.parent.name}/{cell.name} at {used:.0f}% (projected {expected:.0f}%, daytime)")
         elif paused and (night or used < args.resume_below or blind):
             for cell in sorted(paused):
                 control(cell, "run")
                 log(f"resumed {cell.parent.name}/{cell.name} at {used:.0f}%" + (" (overnight)" if night else ""))
             paused.clear()
             blind = False
-        time.sleep(args.poll_seconds)
+        active = paused or any(True for _ in claude_cells(args.root))
+        time.sleep(args.poll_seconds if active else args.idle_poll_seconds)
 
 
 if __name__ == "__main__":
