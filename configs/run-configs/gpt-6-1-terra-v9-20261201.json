@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "gpt-6-1-terra-v9-20261201",
+  "kind": "benchmark",
+  "protocol": "participant-v9",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.1-terra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11,
+    41,
+    73
+  ],
+  "runtime": {
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    }
+  },
+  "source": {
+    "commit": "40fdd05ea46df26bcb545b37bd08637323682c41"
+  }
+}

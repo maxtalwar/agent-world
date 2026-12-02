@@ -658,9 +658,22 @@ def start_finalization(run_id: str, *, classify_v6: bool = True, automatic_signa
     }
 
 
+def _start_timing_check(run_id: str, result: dict[str, Any]) -> None:
+    """A finished benchmark on a timed board gets its sequential timing check."""
+    if (result.get("analysis_readiness") or {}).get("status") not in {"ready", "provisional_ready"}:
+        return
+    try:
+        from agent_world.timing_probe import start_after_finalization
+        job = load_job(run_id)
+        start_after_finalization(job, _evidence_root(job))
+    except Exception as exc:  # never fail finalization over the timing check
+        print(f"timing check not started: {exc}", file=sys.stderr, flush=True)
+
+
 def _worker(run_id: str, *, classify_v6: bool) -> None:
     try:
-        finalize_job(run_id, classify_v6=classify_v6)
+        result = finalize_job(run_id, classify_v6=classify_v6)
+        _start_timing_check(run_id, result)
     except Exception as exc:
         job = load_job(run_id)
         with _job_lock(job["job_dir"]):

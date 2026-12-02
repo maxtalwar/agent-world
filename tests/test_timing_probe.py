@@ -1,6 +1,9 @@
 import hashlib
 import json
 import unittest
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
 
 from agent_world.interface import build_observation, build_dynamic_observation
 from agent_world.timing_probe import evenly_spaced, prepared_observation, recorded_prompts
@@ -39,3 +42,49 @@ class TimingProbeTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutomaticTimingCheckTests(unittest.TestCase):
+    def job(self, **overrides):
+        return {"run_id": "demo", "kind": "benchmark", "recipe": "participant-v9", **overrides}
+
+    def test_finished_v9_benchmark_starts_a_detached_check(self):
+        from agent_world.timing_probe import start_after_finalization
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "runs/jobs/demo").mkdir(parents=True)
+            launched = []
+            self.assertTrue(start_after_finalization(self.job(), Path(root), popen=lambda *a, **k: launched.append((a, k))))
+            command = launched[0][0][0]
+            self.assertEqual(command[1:4], ["-m", "agent_world.timing_probe", "demo"])
+            self.assertIn("--retry-hours", command)
+            self.assertTrue(launched[0][1]["start_new_session"])
+
+    def test_other_boards_experiments_and_checked_runs_are_skipped(self):
+        from agent_world.timing_probe import start_after_finalization
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "runs/jobs/demo").mkdir(parents=True)
+            never = lambda *a, **k: self.fail("should not launch")
+            self.assertFalse(start_after_finalization(self.job(recipe="participant-v8-revised"), Path(root), popen=never))
+            self.assertFalse(start_after_finalization(self.job(kind="experiment"), Path(root), popen=never))
+            (Path(root) / "runs/jobs/demo/timing-probe.json").write_text("{}")
+            self.assertFalse(start_after_finalization(self.job(), Path(root), popen=never))
+
+    def test_retries_until_the_check_succeeds(self):
+        from agent_world import timing_probe
+        with tempfile.TemporaryDirectory() as root:
+            (Path(root) / "runs/jobs/demo").mkdir(parents=True)
+            outcomes = [RuntimeError("Every probe decision failed"), {"mean_seconds": 5.0}]
+            def fake(*a, **k):
+                outcome = outcomes.pop(0)
+                if isinstance(outcome, Exception):
+                    raise outcome
+                return outcome
+            sleeps = []
+            with patch.object(timing_probe, "probe", side_effect=fake):
+                result = timing_probe.probe_until_done("demo", root=Path(root), retry_hours=2, sleep=sleeps.append)
+            self.assertEqual(result, {"mean_seconds": 5.0})
+            self.assertEqual(sleeps, [timing_probe.RETRY_SECONDS])
+
+    def test_dashboard_waits_for_the_same_boards(self):
+        from agent_world import leaderboard, timing_probe
+        self.assertEqual(leaderboard.TIMING_CHECK_RECIPES, timing_probe.TIMING_CHECK_RECIPES)

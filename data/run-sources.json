@@ -1538,6 +1538,39 @@
         "path": "runs/jobs/claude-fable-5-2-v9-20261129/timing-probe.json",
         "sha256": "a738f4ddef932ab8856cf244c8bcc2eb13d1411fc65056acfdc5270c668e2391"
       }
+    },
+    {
+      "model_key": "gpt-6-1-terra-participant-v9",
+      "model_id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort.",
+      "runs": [
+        {
+          "run_id": "gpt-6-1-terra-v9-20261201:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/gpt-6-1-terra-v9-20261201/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-1-terra-v9-20261201:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/gpt-6-1-terra-v9-20261201/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-1-terra-v9-20261201:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/gpt-6-1-terra-v9-20261201/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/gpt-6-1-terra-v9-20261201/timing-probe.json",
+        "sha256": "3ba86b9f6dcff6ff656c0d6fc0af83f686b04adefcf3eef576e9f44df2844360"
+      }
     }
   ],
   "benchmark_acceptances": [

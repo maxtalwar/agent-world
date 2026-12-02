@@ -9,6 +9,7 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 | GPT-6.2 Sol | 60.3 | 95.4 | 175.7 | $14.16 | 8.93s |
 | Opus 5.5 | 56.1 | 94.2 | 137.2 | $20.24 | 5.18s |
 | Fable 5† | 13.1 | 87.6 | 141.4 | $63.79 | 12.79s |
+| GPT-6.1 Terra | 10.0 | 84.5 | 159.2 | $4.53 | 4.91s |
 | Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $6.32 | 2.17s |
 | Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.58 | 5.36s |
 

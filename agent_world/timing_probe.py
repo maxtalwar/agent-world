@@ -30,6 +30,10 @@ from agent_world.protocols import get_recipe
 from agent_world.world import WorldEngine
 
 METHOD = "sequential-replay-v1"
+# Boards whose time per decision comes from this check; finalization starts it
+# automatically for their benchmarks, and the dashboard waits for it.
+TIMING_CHECK_RECIPES = {"participant-v9"}
+RETRY_SECONDS = 1800.0
 
 
 def _events(path: Path) -> list[dict[str, Any]]:
@@ -123,14 +127,56 @@ def probe(run_id: str, *, root: Path, calls: int = 30, check_only: bool = False)
     return summary
 
 
+def probe_until_done(run_id: str, *, root: Path, calls: int = 30, retry_hours: float = 24.0,
+                     sleep=time.sleep) -> dict[str, Any] | None:
+    """Run the check, retrying (for example after a plan usage limit) until it succeeds."""
+    deadline = time.monotonic() + retry_hours * 3600
+    while True:
+        if (root / "runs/jobs" / run_id / "timing-probe.json").exists():
+            return None
+        try:
+            return probe(run_id, root=root, calls=calls)
+        except (RuntimeError, OSError) as exc:
+            if time.monotonic() + RETRY_SECONDS > deadline:
+                raise
+            print(f"timing check failed ({exc}); retrying in {RETRY_SECONDS / 60:.0f} minutes", flush=True)
+            sleep(RETRY_SECONDS)
+
+
+def start_after_finalization(job: dict[str, Any], root: Path, *, popen=None) -> bool:
+    """Start a detached timing check for a finished benchmark on a timed board."""
+    recipe = job.get("recipe") or job.get("protocol")
+    if job.get("kind") != "benchmark" or recipe not in TIMING_CHECK_RECIPES:
+        return False
+    if (root / "runs/jobs" / job["run_id"] / "timing-probe.json").exists():
+        return False
+    import subprocess
+    import sys
+    log = open(root / "runs/jobs" / job["run_id"] / "timing-probe.log", "a", encoding="utf-8")
+    (popen or subprocess.Popen)(
+        [sys.executable, "-m", "agent_world.timing_probe", job["run_id"], "--root", str(root), "--retry-hours", "24"],
+        cwd=str(Path(__file__).resolve().parents[1]), stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+        start_new_session=True)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("run_id")
     parser.add_argument("--calls", type=int, default=30)
     parser.add_argument("--root", type=Path, default=Path.cwd())
     parser.add_argument("--check", action="store_true", help="Verify recorded prompts rebuild exactly; make no calls.")
+    parser.add_argument("--retry-hours", type=float, default=0.0,
+                        help="Keep retrying a failed check (e.g. after a usage limit) for this long.")
     args = parser.parse_args()
-    result = probe(args.run_id, root=args.root.resolve(), calls=args.calls, check_only=args.check)
+    root = args.root.resolve()
+    if args.retry_hours and not args.check:
+        result = probe_until_done(args.run_id, root=root, calls=args.calls, retry_hours=args.retry_hours)
+        if result is None:
+            print("timing check already recorded")
+            return
+    else:
+        result = probe(args.run_id, root=root, calls=args.calls, check_only=args.check)
     print(json.dumps({k: v for k, v in result.items() if k != "decisions"}, indent=2))
 
 

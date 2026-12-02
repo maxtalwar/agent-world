@@ -67,6 +67,7 @@ LABS = {
 
 # Boards whose time per decision comes from a sequential timing check. A finished
 # run joins one only once its check exists, so every row's time is comparable.
+# Keep in step with agent_world.timing_probe.TIMING_CHECK_RECIPES.
 TIMING_CHECK_RECIPES = {"participant-v9"}
 
 
