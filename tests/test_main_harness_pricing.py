@@ -13,7 +13,7 @@ class PricingTests(unittest.TestCase):
         cost = summarize_usd_cost([{"model": "claude-opus-4-5", "prompt_tokens": 3000000,
                  "cached_tokens": 1000000, "cache_write_tokens": 1000000, "completion_tokens": 1000000}])
         self.assertTrue(cost["available"])
-        self.assertEqual(cost["cost_usd"]["total"], 36.75)
+        self.assertEqual(cost["cost_usd"]["total"], 40.5)  # 1-hour cache write: 2x input
 
     def test_fable51_has_own_cache_price(self):
         cost = summarize_usd_cost([{"model": "claude-fable-5-1", "prompt_tokens": 1000000,
@@ -24,7 +24,7 @@ class PricingTests(unittest.TestCase):
         self.assertEqual(_usd_rate_model("claude-opus-5-5"), "claude-opus-5-5")
         cost = summarize_usd_cost([{"model": "claude-opus-5-5", "prompt_tokens": 3000000,
                  "cached_tokens": 1000000, "cache_write_tokens": 1000000, "completion_tokens": 1000000}])
-        self.assertEqual(cost["cost_usd"]["total"], 29.2)
+        self.assertEqual(cost["cost_usd"]["total"], 32.2)
 
     def test_gpt61_sol_standard_short_context_price(self):
         self.assertEqual(_usd_rate_model("gpt-6.1-sol"), "gpt-6.1-sol")
@@ -36,11 +36,19 @@ class PricingTests(unittest.TestCase):
         usage = {"prompt_tokens": 3000000, "cached_tokens": 1000000,
                  "cache_write_tokens": 1000000, "completion_tokens": 1000000}
         self.assertEqual(_usd_rate_model("claude-sonnet-5-5"), "claude-sonnet-5-5")
-        self.assertEqual(summarize_usd_cost([{"model": "claude-sonnet-5-5", **usage}])["cost_usd"]["total"], 14.6)
-        self.assertEqual(summarize_usd_cost([{"model": "claude-haiku-5-5", **usage}])["cost_usd"]["total"], .735)
+        self.assertEqual(summarize_usd_cost([{"model": "claude-sonnet-5-5", **usage}])["cost_usd"]["total"], 16.1)
+        self.assertEqual(summarize_usd_cost([{"model": "claude-haiku-5-5", **usage}])["cost_usd"]["total"], .81)
 
     def test_gpt61_terra_standard_short_context_price(self):
         self.assertEqual(_usd_rate_model("gpt-6.1-terra"), "gpt-6.1-terra")
         cost = summarize_usd_cost([{"model": "gpt-6.1-terra", "prompt_tokens": 2000000,
                  "cached_tokens": 1000000, "completion_tokens": 1000000}])
         self.assertEqual(cost["cost_usd"]["total"], 6.05)
+
+
+class ClaudeCacheWriteTests(unittest.TestCase):
+    def test_every_claude_rate_prices_writes_at_the_one_hour_tier(self):
+        from agent_world.main_harness_pricing import RATES
+        for model, rate in RATES.items():
+            if model.startswith("claude-"):
+                self.assertEqual(rate["cache_write"], 2 * rate["input"], model)

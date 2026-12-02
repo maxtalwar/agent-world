@@ -4,16 +4,18 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 
 | Model | Capability | Execution | Production | Cost/run | Mean time/decision |
 |---|---:|---:|---:|---:|---:|
-| Fable 5.2 | 71.3 | 94.5 | 169.5 | $43.61 | 5.27s |
+| Fable 5.2 | 71.3 | 94.5 | 169.5 | $60.06 | 5.27s |
 | GPT-6.1 Sol | 65.1 | 95.1 | 183.6 | $12.35 | 8.45s |
 | GPT-6.2 Sol | 60.3 | 95.4 | 175.7 | $14.16 | 8.93s |
-| Opus 5.5 | 56.1 | 94.2 | 137.2 | $20.24 | 5.18s |
-| Fable 5† | 13.1 | 87.6 | 141.4 | $63.79 | 12.79s |
+| Opus 5.5 | 56.1 | 94.2 | 137.2 | $27.66 | 5.18s |
+| Fable 5† | 13.1 | 87.6 | 141.4 | $82.81 | 12.79s |
 | GPT-6.1 Terra | 10.0 | 84.5 | 159.2 | $4.53 | 4.91s |
-| Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $6.32 | 2.17s |
-| Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.58 | 5.36s |
+| Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $8.81 | 2.17s |
+| Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.72 | 5.36s |
 
 † Provisional: owner-approved two-seed result (seeds 11 and 41); seed 73 not run.
+
+Claude costs price prompt-cache writes at Anthropic's 1-hour rate (2x input), because the Claude CLI writes every cache entry with the 1-hour lifetime (verified 2026-12-02 on CLI 2.1.263, 2.1.303, and 2.1.332).
 
 Time per decision comes from a sequential timing check: 30 prompts recorded during each model's own benchmark, replayed one at a time with nothing else running, so it does not depend on how many calls the benchmark ran at once.
 
@@ -21,27 +23,29 @@ Time per decision comes from a sequential timing check: 30 prompts recorded duri
 
 Capability rescoring: Final original-population health minus 10% of health lost during the last winter per original agent; minimum zero. Original trial identity retained (endpoint-winter-damage-v1).
 
+Claude costs price prompt-cache writes at Anthropic's 1-hour rate (2x input), because the Claude CLI writes every cache entry with the 1-hour lifetime (verified 2026-12-02 on CLI 2.1.263, 2.1.303, and 2.1.332).
+
 | Model | Capability | Execution | Production | Cost/run | Mean time/decision |
 |---|---:|---:|---:|---:|---:|
-| Opus 5.5 | 89.9 | 95.8 | 185.2 | $17.89 | 7.42s |
-| Fable 5.1 | 85.0 | 94.1 | 200.0 | $53.99 | 12.61s |
+| Opus 5.5 | 89.9 | 95.8 | 185.2 | $23.94 | 7.42s |
+| Fable 5.1 | 85.0 | 94.1 | 200.0 | $69.48 | 12.61s |
 | GPT-6.1 Sol | 81.5 | 96.6 | 221.3 | $9.96 | 11.06s |
 | GPT-6 Astra | 80.1 | 96.7 | 244.7 | $43.27 | 10.98s |
 | Gemini 3.8 Flash | 57.6 | 96.9 | 151.8 | $15.52 | 21.49s |
-| Fable 5 | 56.3 | 91.2 | 188.5 | $76.90 | 20.89s |
+| Fable 5 | 56.3 | 91.2 | 188.5 | $95.64 | 20.89s |
 | GPT-6.1 Terra | 50.1 | 94.8 | 164.2 | $3.64 | 7.28s |
 | Grok 4.6 | 33.0 | 92.6 | 216.3 | $27.21 | 95.24s |
-| Sonnet 5.5 | 31.4 | 82.2 | 137.2 | $6.01 | 4.69s |
-| Haiku 5.5 | 30.4 | 87.6 | 155.8 | $0.56 | 6.41s |
-| Sonnet 5 | 29.0 | 86.2 | 177.2 | $13.07 | 20.85s |
-| Opus 4.6 | 28.1 | 89.3 | 153.6 | $41.76 | 29.90s |
-| Opus 5 | 22.7 | 90.7 | 161.4 | $33.47 | 17.27s |
+| Sonnet 5.5 | 31.4 | 82.2 | 137.2 | $8.24 | 4.69s |
+| Haiku 5.5 | 30.4 | 87.6 | 155.8 | $0.69 | 6.41s |
+| Sonnet 5 | 29.0 | 86.2 | 177.2 | $15.94 | 20.85s |
+| Opus 4.6 | 28.1 | 89.3 | 153.6 | $55.50 | 29.90s |
+| Opus 5 | 22.7 | 90.7 | 161.4 | $41.70 | 17.27s |
 | GPT-5.6 Terra | 10.1 | 90.1 | 165.0 | $8.50 | 11.61s |
-| Sonnet 4.6 | 9.9 | 87.9 | 133.7 | $27.37 | 39.23s |
-| Opus 4.5 | 9.7 | 88.4 | 123.8 | $36.27 | 25.32s |
+| Sonnet 4.6 | 9.9 | 87.9 | 133.7 | $32.11 | 39.23s |
+| Opus 4.5 | 9.7 | 88.4 | 123.8 | $48.20 | 25.32s |
 | GPT-5.4 Mini | 4.5 | 88.4 | 86.8 | $3.90 | 23.25s |
 | GPT-5.6 Luna | 3.6 | 86.6 | 108.2 | $0.65 | 17.25s |
-| Haiku 4.5 | 0.0 | 82.7 | 65.4 | $9.17 | 37.68s |
+| Haiku 4.5 | 0.0 | 82.7 | 65.4 | $11.28 | 37.68s |
 
 ## participant-v8
 
