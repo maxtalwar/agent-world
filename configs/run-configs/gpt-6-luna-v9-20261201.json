@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "gpt-6-luna-v9-20261201",
+  "kind": "benchmark",
+  "protocol": "participant-v9",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6-luna",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11,
+    41,
+    73
+  ],
+  "runtime": {
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    }
+  },
+  "source": {
+    "commit": "f7c0ada1fb62bfac7026175797031bf4cd55aed0"
+  }
+}
