@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "qwen-4-35b-a3b-v9-20261205c",
+  "kind": "benchmark",
+  "protocol": "participant-v9",
+  "model": {
+    "brain": "openrouter",
+    "id": "qwen/qwen4-35b-a3b",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11,
+    41,
+    73
+  ],
+  "runtime": {
+    "max_workers": 10,
+    "provider_max_workers": {
+      "openrouter": 10
+    }
+  },
+  "source": {
+    "commit": "d9b501ca8a7b6763cf9289433facf592a5dd5d70"
+  }
+}
