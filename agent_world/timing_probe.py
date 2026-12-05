@@ -23,6 +23,7 @@ from typing import Any
 
 from agent_world.brain_factory import BrainSpec, create_brains
 from agent_world.brain_runtime import BrainRuntime
+from agent_world.env import load_dotenv
 from agent_world.interface import PreparedObservation, build_observation, build_static_context
 from agent_world.io import atomic_write_json
 from agent_world.models import WorldConfig
@@ -170,6 +171,8 @@ def main() -> None:
                         help="Keep retrying a failed check (e.g. after a usage limit) for this long.")
     args = parser.parse_args()
     root = args.root.resolve()
+    # API connectors (OpenRouter) read their key from the checkout's .env, as runs do.
+    load_dotenv(root / ".env")
     if args.retry_hours and not args.check:
         result = probe_until_done(args.run_id, root=root, calls=args.calls, retry_hours=args.retry_hours)
         if result is None:

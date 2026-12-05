@@ -1604,6 +1604,39 @@
         "path": "runs/jobs/gpt-6-luna-v9-20261201/timing-probe.json",
         "sha256": "92360a229b4d89035d48ff2782c32a613b4196a0ba27e27cf65452c77475fc6e"
       }
+    },
+    {
+      "model_key": "qwen-4-35b-a3b-participant-v9",
+      "model_id": "qwen/qwen4-35b-a3b",
+      "label": "Qwen 4 35B-A3B",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort via OpenRouter (inexpensive open-weight model), schema-constrained output, 16k answer budget. Two earlier attempts (20261205, 20261205b) stopped at tick 0-4 on provider faults and are excluded.",
+      "runs": [
+        {
+          "run_id": "qwen-4-35b-a3b-v9-20261205c:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/qwen-4-35b-a3b-v9-20261205c/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "qwen-4-35b-a3b-v9-20261205c:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/qwen-4-35b-a3b-v9-20261205c/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "qwen-4-35b-a3b-v9-20261205c:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/qwen-4-35b-a3b-v9-20261205c/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/qwen-4-35b-a3b-v9-20261205c/timing-probe.json",
+        "sha256": "5b44e371642631a7fb34307e6012db1df753fff06d442702fd5299d3107aed6a"
+      }
     }
   ],
   "benchmark_acceptances": [

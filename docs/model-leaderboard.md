@@ -12,6 +12,7 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 | GPT-6.1 Terra | 10.0 | 84.5 | 159.2 | $4.53 | 4.91s |
 | Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $8.81 | 2.17s |
 | Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.72 | 5.36s |
+| Qwen 4 35B-A3B | 0.1 | 83.7 | 96.3 | $0.32 | 4.32s |
 | GPT-6 Luna | 0.0 | 51.3 | 41.7 | $0.28 | 5.20s |
 
 † Provisional: owner-approved two-seed result (seeds 11 and 41); seed 73 not run.
