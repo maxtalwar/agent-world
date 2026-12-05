@@ -394,3 +394,34 @@ class OpenRouterBrainTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EmptyThenAnswerBrain(CapturingChatBrain):
+    def __init__(self, *args, empty_replies=1, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.calls = 0
+        self.empty_replies = empty_replies
+
+    def _post_json_with_retries(self, path, payload):
+        self.calls += 1
+        if self.calls <= self.empty_replies:
+            return {"choices": [{"message": {"content": "", "reasoning": "thinking"}, "finish_reason": "stop"}],
+                    "usage": {"prompt_tokens": 10, "completion_tokens": 5}}
+        return super()._post_json_with_retries(path, payload)
+
+
+class EmptyAnswerRetryTests(unittest.TestCase):
+    def test_empty_answer_is_retried_and_billed(self):
+        records = []
+        brain = EmptyThenAnswerBrain(api_key="k", min_request_interval_seconds=0)
+        brain.runtime.record_usage = records.append
+        decision = brain.decide({"tick": 0, "valid_actions": []})
+        self.assertEqual((brain.calls, decision.intent, decision.failure_kind), (2, "ok", None))
+        self.assertTrue(records[0]["empty_response_retried"])
+
+    def test_gives_up_after_max_retries(self):
+        brain = EmptyThenAnswerBrain(api_key="k", min_request_interval_seconds=0, max_retries=2, empty_replies=9)
+        brain.runtime.record_usage = lambda record: None
+        decision = brain.decide({"tick": 0, "valid_actions": []})
+        self.assertEqual(brain.calls, 3)
+        self.assertIsNotNone(decision.failure_kind)

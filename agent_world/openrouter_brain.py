@@ -162,6 +162,17 @@ class OpenRouterBrain:
         try:
             self._active_request_meta = request_meta
             response = self._post_json_with_retries(endpoint, payload)
+            for _ in range(self.max_retries):
+                # Some hosts end a turn with reasoning but no answer; that is a
+                # provider fault, not a decision, so ask again.
+                try:
+                    extractor(response)
+                    break
+                except ValueError as exc:
+                    if not str(exc).startswith("No content in chat response"):
+                        break
+                    self._record_usage(response, timed_request_meta({"empty_response_retried": True}))
+                    response = self._post_json_with_retries(endpoint, payload)
             try:
                 decision = extractor(response)
             except Exception as exc:
