@@ -15,7 +15,7 @@ class OllamaBrainTests(unittest.TestCase):
     def test_payload_uses_ollama_reasoning_switch_not_openrouter_fields(self):
         payload = OllamaBrain(model="gemma4:26b", reasoning_effort="low")._chat_payload("static", "{}")
         self.assertEqual(payload["reasoning_effort"], "low")
-        for field in ("reasoning", "usage", "provider"):
+        for field in ("reasoning", "usage", "provider"):  # OpenRouter-only fields
             self.assertNotIn(field, payload)
         self.assertEqual(payload["response_format"]["type"], "json_schema")
         self.assertEqual(payload["response_format"]["json_schema"]["schema"], AGENT_DECISION_SCHEMA)

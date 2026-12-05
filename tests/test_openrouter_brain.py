@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from agent_world.decision_contract import AGENT_DECISION_SCHEMA
+
 import os
 import tempfile
 import time
@@ -303,7 +305,8 @@ class OpenRouterBrainTests(unittest.TestCase):
         self.assertEqual(brain.last_payload["model"], "z-ai/glm-5.2")
         self.assertEqual(brain.last_payload["messages"][0]["role"], "system")
         self.assertEqual(brain.last_payload["messages"][1]["role"], "user")
-        self.assertEqual(brain.last_payload["response_format"], {"type": "json_object"})
+        self.assertEqual(brain.last_payload["response_format"]["type"], "json_schema")
+        self.assertEqual(brain.last_payload["response_format"]["json_schema"]["schema"], AGENT_DECISION_SCHEMA)
         self.assertEqual(brain.last_payload["reasoning"], {"effort": "high"})
         self.assertIn("max_tokens", brain.last_payload)
         self.assertNotIn("input", brain.last_payload)
@@ -349,7 +352,8 @@ class OpenRouterBrainTests(unittest.TestCase):
                 min_request_interval_seconds=0,
             )
             brain.decide({"tick": 0, "valid_actions": []})
-            self.assertEqual(brain.last_payload["provider"], {"order": ["Z.AI", "Alibaba"], "allow_fallbacks": True})
+            self.assertEqual(brain.last_payload["provider"], {"order": ["Z.AI", "Alibaba"], "allow_fallbacks": True,
+                                                            "require_parameters": True})
         finally:
             del os.environ["OPENROUTER_PROVIDER_ORDER"]
 

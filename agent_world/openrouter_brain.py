@@ -271,7 +271,12 @@ class OpenRouterBrain:
                 {"role": "user", "content": f"The current observation follows as JSON:\n{dynamic_json}"},
             ],
             "max_tokens": self.max_output_tokens,
-            "response_format": {"type": "json_object"},
+            # Codex and Claude decode against this same contract natively; without
+            # it, formatting slips would be scored as model quality.
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "agent_decision", "schema": AGENT_DECISION_SCHEMA, "strict": True},
+            },
             "usage": {"include": True},
         }
         provider_order = [
@@ -283,6 +288,9 @@ class OpenRouterBrain:
             # Pin routing to reliable providers: OpenRouter otherwise load-balances across
             # dozens of hosts, and one degraded host means hung requests and cold caches.
             payload["provider"] = {"order": provider_order, "allow_fallbacks": True}
+        if "openrouter.ai" in self.base_url:
+            # Route only to hosts that honor the schema and the reasoning setting.
+            payload.setdefault("provider", {})["require_parameters"] = True
         if self.reasoning_effort:
             # OpenRouter normalizes this across providers; reasoning-capable models (GLM-5.2)
             # use it, and providers that ignore reasoning simply drop it.

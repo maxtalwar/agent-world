@@ -10,7 +10,6 @@ from __future__ import annotations
 import os
 from typing import Any
 
-from agent_world.decision_contract import AGENT_DECISION_SCHEMA
 from agent_world.openrouter_brain import OpenRouterBrain
 
 DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"
@@ -35,12 +34,6 @@ class OllamaBrain(OpenRouterBrain):
         payload.pop("usage", None)
         payload.pop("provider", None)
         payload.pop("reasoning", None)
-        # Codex and Claude decode against this same contract natively; the local
-        # model gets the same constraint so formatting is not scored as quality.
-        payload["response_format"] = {
-            "type": "json_schema",
-            "json_schema": {"name": "agent_decision", "schema": AGENT_DECISION_SCHEMA, "strict": True},
-        }
         # Ollama maps this to the model's own thinking switch; "none" turns it off.
         thinking = os.environ.get("OLLAMA_THINKING", "1") != "0"
         payload["reasoning_effort"] = (self.reasoning_effort or "low") if thinking else "none"

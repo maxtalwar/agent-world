@@ -41,6 +41,9 @@ RATES = {
     # Checked against the OpenAI pricing page 2026-12-02.
     "gpt-6-luna": rates(.1, .01, .1, .5),
     "gpt-5.3-codex": rates(1.75, .175, 1.75, 14),
+    # OpenRouter list prices from its own model listing, 2026-12-05 (OpenRouter bills these runs).
+    "qwen/qwen4-35b-a3b": rates(.06, .003, .06, .36),
+    "google/gemma-4-26b-a4b-it": rates(.0675, .0375, .0675, .225),
     # Open weights served on the owner's own GPU through Ollama: no per-token charge.
     **{m: rates(0, 0, 0, 0) for m in ["gemma4", "qwen4"]},
 }
