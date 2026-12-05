@@ -32,13 +32,14 @@ from agent_world.grok_brain import GrokBrain
 from agent_world.zcode_brain import ZCodeBrain
 from agent_world.antigravity_brain import AntigravityBrain
 from agent_world.muse_brain import MuseBrain
+from agent_world.ollama_brain import OllamaBrain
 from agent_world.world import WorldEngine
 
 
 ALLOWED_EFFORTS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 DEFAULT_MODEL_MAX_WORKERS = 4
 SUPPORTED_BRAIN_TYPES = frozenset(
-    {"survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"}
+    {"survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
 )
 BRAIN_TYPE_PROVIDERS: dict[str, str] = {
     "openrouter": "openrouter",
@@ -50,6 +51,7 @@ BRAIN_TYPE_PROVIDERS: dict[str, str] = {
     "zcode": "zcode_cli",
     "antigravity": "antigravity_cli",
     "muse": "muse_cli",
+    "ollama": "ollama",
 }
 
 
@@ -81,7 +83,7 @@ class BrainSpec:
         conversation_mode = normalize_conversation_mode(conversation_mode)
         if brain_type not in SUPPORTED_BRAIN_TYPES:
             raise ValueError(
-                "brain type must be survival, openrouter, codex, claude, cursor, devin, grok, zcode, antigravity, or muse"
+                "brain type must be survival, openrouter, codex, claude, cursor, devin, grok, zcode, antigravity, muse, or ollama"
             )
         if max_workers is not None and (type(max_workers) is not int or max_workers < 1):
             raise ValueError("max_workers must be at least 1")
@@ -113,6 +115,7 @@ class BrainSpec:
         defaults = {
             "antigravity": ("ANTIGRAVITY_MODEL", "gemini-3.7-flash-low", "ANTIGRAVITY_REASONING_EFFORT", "low"),
             "muse": ("MUSE_MODEL", "muse-spark-1.3", "MUSE_REASONING_EFFORT", "low"),
+            "ollama": ("OLLAMA_MODEL", "gemma4:26b", "OLLAMA_REASONING_EFFORT", "low"),
             "openrouter": (
                 "OPENROUTER_MODEL",
                 "z-ai/glm-5.2",
@@ -150,6 +153,7 @@ class BrainSpec:
             "zcode": "ZCODE_MAX_PARALLEL_AGENTS",
             "antigravity": "ANTIGRAVITY_MAX_PARALLEL_AGENTS",
             "muse": "MUSE_MAX_PARALLEL_AGENTS",
+            "ollama": "OLLAMA_MAX_PARALLEL_AGENTS",
         }[brain_type]
         workers = max_workers if max_workers is not None else int(
             os.environ.get(worker_env, str(DEFAULT_MODEL_MAX_WORKERS))
@@ -173,7 +177,7 @@ class BrainSpec:
 
     @property
     def model_backed(self) -> bool:
-        return self.type in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"}
+        return self.type in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
 
     @property
     def provider(self) -> str | None:
@@ -191,6 +195,7 @@ class BrainSpec:
             "zcode": "zai_coding_plan",
             "antigravity": "google_ai_plan",
             "muse": "meta_account",
+            "ollama": "local",
         }.get(self.type)
 
     def to_dict(self) -> dict[str, Any]:
@@ -531,6 +536,7 @@ def create_population_brains(
         "zcode": ZCodeBrain,
         "antigravity": AntigravityBrain,
         "muse": MuseBrain,
+        "ollama": OllamaBrain,
     }
     brains: dict[str, AgentBrain] = {}
     saved_environment = getattr(engine, "_execution_environment", {})

@@ -41,6 +41,7 @@ from agent_world.devin_brain import DevinBrain, build_devin_prompt
 from agent_world.grok_brain import GrokBrain, build_grok_prompts
 from agent_world.antigravity_brain import AntigravityBrain
 from agent_world.muse_brain import MuseBrain
+from agent_world.ollama_brain import OllamaBrain
 from agent_world.headless_brain import HeadlessBrain, build_headless_prompt
 from agent_world.zcode_brain import ZCodeBrain, build_zcode_prompt
 from agent_world.world import WorldEngine
@@ -178,9 +179,10 @@ def run_factorial_experiment(
         "zcode",
         "antigravity",
         "muse",
+        "ollama",
     }:
         raise ValueError(
-            "brain must be 'survival', 'openrouter', 'codex', 'claude', 'cursor', 'devin', 'grok', 'zcode', 'antigravity', or 'muse'."
+            "brain must be 'survival', 'openrouter', 'codex', 'claude', 'cursor', 'devin', 'grok', 'zcode', 'antigravity', 'muse', or 'ollama'."
         )
     if max_workers is not None and max_workers < 1:
         raise ValueError("max_workers must be at least 1.")
@@ -380,7 +382,7 @@ def _run_single(
             "snapshot": str(snapshot_path),
             "usage": (
                 str(usage_path)
-                if brain in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"}
+                if brain in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
                 else None
             ),
             "plan_usage": str(plan_usage_path) if brain == "codex" else None,
@@ -840,6 +842,15 @@ def _declared_brain_settings(brain: str, model: str | None, reasoning_effort: st
                 os.environ.get("DEVIN_TIMEOUT_SECONDS", "300")
             ),
         }
+    if brain == "ollama":
+        return {
+            "provider": "ollama",
+            "model": model or os.environ.get("OLLAMA_MODEL", "gemma4:26b"),
+            "reasoning_effort": reasoning_effort or os.environ.get("OLLAMA_REASONING_EFFORT", "low"),
+            "api_style": "chat",
+            "base_url": _safe_base_url(os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")),
+            "billing_mode": "local",
+        }
     base_url = os.environ.get(
         "OPENROUTER_BASE_URL",
         "https://openrouter.ai/api/v1",
@@ -976,6 +987,20 @@ def _brain_runtime_settings(
             "connector_profile": brain.connector_profile,
             "conversation_mode": brain.conversation_mode,
             "session_max_turns": brain.session_max_turns,
+        }
+    if isinstance(brain, OllamaBrain):
+        return {
+            "type": "ollama",
+            "provider": "ollama",
+            "model": brain.model,
+            "reasoning_effort": brain.reasoning_effort,
+            "api_style": brain.api_style,
+            "base_url": _safe_base_url(brain.base_url),
+            "billing_mode": "local",
+            "max_output_tokens": brain.max_output_tokens,
+            "timeout_seconds": brain.timeout_seconds,
+            "max_retries": brain.max_retries,
+            "max_workers": max_workers,
         }
     return {
         "type": "openrouter",

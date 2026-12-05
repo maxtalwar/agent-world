@@ -177,7 +177,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--specialization-mode", choices=["generalists", "specialists"], default=None)
     run_parser.add_argument(
         "--brain",
-        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"],
+        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"],
         default=None,
     )
     run_parser.add_argument(
@@ -248,6 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--zcode-max-workers", type=int, default=None)
     run_parser.add_argument("--antigravity-max-workers", type=int, default=None)
     run_parser.add_argument("--muse-max-workers", type=int, default=None)
+    run_parser.add_argument("--ollama-max-workers", type=int, default=None)
     run_parser.add_argument(
         "--openrouter-max-workers",
         dest="openrouter_max_workers",
@@ -454,7 +455,7 @@ def build_parser() -> argparse.ArgumentParser:
     experiment_parser.add_argument("--seeds", type=int, nargs="+", default=[11])
     experiment_parser.add_argument(
         "--brain",
-        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"],
+        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"],
         default="survival",
         help="Defaults to the free local scripted brain. LLM calls occur only when explicitly selected.",
     )
@@ -643,6 +644,7 @@ _PROVIDER_WORKER_ARGUMENTS = {
     "zcode_cli": "zcode_max_workers",
     "antigravity_cli": "antigravity_max_workers",
     "muse_cli": "muse_max_workers",
+    "ollama": "ollama_max_workers",
     "openrouter": "openrouter_max_workers",
 }
 
@@ -822,6 +824,7 @@ def _run(args: argparse.Namespace) -> None:
             "zcode_max_workers",
             "antigravity_max_workers",
             "muse_max_workers",
+            "ollama_max_workers",
             "openrouter_max_workers",
             "decision_mode",
         ):
@@ -1124,6 +1127,7 @@ def _run(args: argparse.Namespace) -> None:
                 "zcode_max_workers": provider_max_workers["zcode_cli"],
                 "antigravity_max_workers": provider_max_workers["antigravity_cli"],
                 "muse_max_workers": provider_max_workers["muse_cli"],
+                "ollama_max_workers": provider_max_workers["ollama"],
                 "openrouter_max_workers": provider_max_workers["openrouter"],
                 "decision_mode": decision_mode,
                 "log_agent_io": not args.no_agent_io_log,
@@ -1432,7 +1436,7 @@ def _apply_benchmark_protocol(args: argparse.Namespace) -> None:
         raise ValueError(
             f"{recipe.id} uses one uniform model cohort; omit --population."
         )
-    if args.brain not in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse"}:
+    if args.brain not in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}:
         raise ValueError(
             f"{recipe.id} requires an explicit model-backed --brain."
         )

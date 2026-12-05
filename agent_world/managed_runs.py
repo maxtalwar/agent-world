@@ -63,6 +63,7 @@ _PROVIDER_WORKER_FLAGS = {
     "devin": "devin-max-workers", "grok": "grok-max-workers",
     "zcode": "zcode-max-workers",
     "antigravity": "antigravity-max-workers", "muse": "muse-max-workers",
+    "ollama": "ollama-max-workers",
 }
 _MODEL_BACKED_BRAINS = set(_PROVIDER_WORKER_FLAGS)
 _REASONING_EFFORTS = {"minimal", "low", "medium", "high", "xhigh", "max"}

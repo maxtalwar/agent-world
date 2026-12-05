@@ -41,6 +41,8 @@ RATES = {
     # Checked against the OpenAI pricing page 2026-12-02.
     "gpt-6-luna": rates(.1, .01, .1, .5),
     "gpt-5.3-codex": rates(1.75, .175, 1.75, 14),
+    # Open weights served on the owner's own GPU through Ollama: no per-token charge.
+    **{m: rates(0, 0, 0, 0) for m in ["gemma4", "qwen4"]},
 }
 # No published API-equivalent price: never substitute the non-Spark Codex rate.
 UNPRICED = {"gpt-5.3-codex-spark": "No published API-equivalent price."}

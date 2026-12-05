@@ -47,6 +47,10 @@ class OpenRouterBrain:
     ``CodexBrain``; callers may still explicitly select OpenRouter.
     """
 
+    provider_id = "openrouter"
+    provider_label = "OpenRouter"
+    billing = "api"
+
     def __init__(
         self,
         model: str | None = None,
@@ -172,7 +176,7 @@ class OpenRouterBrain:
                     ),
                 )
                 return failure_decision(
-                    message=f"OpenRouter boundary failed: {detail}",
+                    message=f"{self.provider_label} boundary failed: {detail}",
                 )
 
             attribution = attribute_decision_failure(
@@ -190,7 +194,7 @@ class OpenRouterBrain:
                 )
                 return failure_decision(
                     message=attributed_failure_message(
-                        "OpenRouter",
+                        self.provider_label,
                         attribution,
                         adapter_detail,
                     ),
@@ -214,7 +218,7 @@ class OpenRouterBrain:
                 )
                 return failure_decision(
                     message=attributed_failure_message(
-                        "OpenRouter",
+                        self.provider_label,
                         attribution,
                         adapter_detail,
                     ),
@@ -226,12 +230,12 @@ class OpenRouterBrain:
             self._mark_quota_unavailable(str(exc))
             return _quota_decision(str(exc))
         except OpenRouterRateLimitError as exc:
-            message = f"OpenRouter provider unavailable: {exc}"
+            message = f"{self.provider_label} provider unavailable: {exc}"
             return failure_decision(
                 message=message,
             )
         except OSError as exc:
-            message = f"OpenRouter provider unavailable: {exc}"
+            message = f"{self.provider_label} provider unavailable: {exc}"
             return failure_decision(
                 message=message,
             )
@@ -256,7 +260,7 @@ class OpenRouterBrain:
                 }
             )
             return failure_decision(
-                message=f"OpenRouter boundary failed: {detail}",
+                message=f"{self.provider_label} boundary failed: {detail}",
             )
 
     def _chat_payload(self, static_context: str, dynamic_json: str) -> dict[str, Any]:
@@ -305,10 +309,10 @@ class OpenRouterBrain:
                     self.runtime,
                     event_type="quota_exhausted",
                     failure_kind="quota",
-                    provider="openrouter",
+                    provider=self.provider_id,
                     model=self.model,
                     response_model=None,
-                    billing_mode="api",
+                    billing_mode=self.billing,
                     reasoning_effort=self.reasoning_effort,
                     request_meta=request_meta or {},
                     attempt=attempt + 1,
@@ -325,10 +329,10 @@ class OpenRouterBrain:
                     self.runtime,
                     event_type="rate_limit",
                     failure_kind="rate_limit",
-                    provider="openrouter",
+                    provider=self.provider_id,
                     model=self.model,
                     response_model=None,
-                    billing_mode="api",
+                    billing_mode=self.billing,
                     reasoning_effort=self.reasoning_effort,
                     request_meta=request_meta or {},
                     attempt=attempt + 1,
@@ -355,10 +359,10 @@ class OpenRouterBrain:
                         if isinstance(exc, OpenRouterRequestTimeoutError)
                         else "provider"
                     ),
-                    provider="openrouter",
+                    provider=self.provider_id,
                     model=self.model,
                     response_model=None,
-                    billing_mode="api",
+                    billing_mode=self.billing,
                     reasoning_effort=self.reasoning_effort,
                     request_meta=request_meta or {},
                     attempt=attempt + 1,

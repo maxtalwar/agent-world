@@ -36,6 +36,7 @@ FALLBACK_PROVIDER_MAX_WORKERS: dict[str, int] = {
     "zcode_cli": 20,
     "antigravity_cli": 4,
     "muse_cli": 4,
+    "ollama": 1,
 }
 
 _HARNESS_COMMANDS: dict[str, tuple[str, ...]] = {
@@ -116,6 +117,8 @@ def recommend_worker_limits(host: Mapping[str, Any]) -> dict[str, Any]:
         "zcode_cli": half_capacity,
         "antigravity_cli": ordinary_default,
         "muse_cli": ordinary_default,
+        # One local GPU serves one request at a time.
+        "ollama": 1,
     }
     return {
         "ordinary_default": ordinary_default,

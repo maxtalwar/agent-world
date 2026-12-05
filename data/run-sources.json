@@ -1571,6 +1571,39 @@
         "path": "runs/jobs/gpt-6-1-terra-v9-20261201/timing-probe.json",
         "sha256": "3ba86b9f6dcff6ff656c0d6fc0af83f686b04adefcf3eef576e9f44df2844360"
       }
+    },
+    {
+      "model_key": "gpt-6-luna-participant-v9",
+      "model_id": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort. Plan windows only, no credits.",
+      "runs": [
+        {
+          "run_id": "gpt-6-luna-v9-20261201:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/gpt-6-luna-v9-20261201/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-luna-v9-20261201:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/gpt-6-luna-v9-20261201/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-luna-v9-20261201:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/gpt-6-luna-v9-20261201/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/gpt-6-luna-v9-20261201/timing-probe.json",
+        "sha256": "92360a229b4d89035d48ff2782c32a613b4196a0ba27e27cf65452c77475fc6e"
+      }
     }
   ],
   "benchmark_acceptances": [

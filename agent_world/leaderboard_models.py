@@ -12,7 +12,7 @@ from pathlib import Path
 
 CONNECTORS = {"codex": "Codex", "claude": "Claude Code", "antigravity": "Antigravity",
               "muse": "Muse", "grok": "Grok", "zcode": "ZCode", "openrouter": "OpenRouter",
-              "cursor": "Cursor", "devin": "Devin"}
+              "cursor": "Cursor", "devin": "Devin", "ollama": "Ollama (local)"}
 
 
 DISABLED_BENCHMARK_CONNECTORS = {

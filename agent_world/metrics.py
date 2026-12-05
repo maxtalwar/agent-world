@@ -200,12 +200,19 @@ def is_decision_failure_message(event_type: str | None, message: str | None) -> 
     return message.startswith(
         (
             "OpenRouter decision failed:",
+            "Ollama decision failed:",
             "OpenRouter harness failed:",
+            "Ollama harness failed:",
             "OpenRouter boundary failed:",
+            "Ollama boundary failed:",
             "OpenRouter model output failed:",
+            "Ollama model output failed:",
             "OpenRouter model output contract failed:",
+            "Ollama model output contract failed:",
             "OpenRouter quota unavailable:",
+            "Ollama quota unavailable:",
             "OpenRouter provider unavailable:",
+            "Ollama provider unavailable:",
             "OpenAI decision failed:",
             "OpenAI harness failed:",
             "OpenAI boundary failed:",
@@ -288,6 +295,7 @@ def is_quota_failure_message(event_type: str | None, message: str | None) -> boo
         message.startswith(
             (
                 "OpenRouter quota unavailable:",
+                "Ollama quota unavailable:",
                 "OpenAI quota unavailable:",
                 "Codex quota unavailable:",
                 "Claude quota unavailable:",
@@ -307,6 +315,7 @@ def is_provider_failure_message(event_type: str | None, message: str | None) -> 
     return message.startswith(
         (
             "OpenRouter provider unavailable:",
+            "Ollama provider unavailable:",
             "Claude provider unavailable:",
             "Codex provider unavailable:",
             "Cursor provider unavailable:",
@@ -329,7 +338,9 @@ def is_model_output_failure_message(
     return message.startswith(
         (
             "OpenRouter model output failed:",
+            "Ollama model output failed:",
             "OpenRouter model output contract failed:",
+            "Ollama model output contract failed:",
             "OpenAI model output failed:",
             "OpenAI model output contract failed:",
             "Codex model output failed:",
@@ -380,6 +391,7 @@ def is_confirmed_model_contract_failure_message(
     return message.startswith(
         (
             "OpenRouter model output contract failed:",
+            "Ollama model output contract failed:",
             "OpenAI model output contract failed:",
             "Codex model output contract failed:",
             "Claude model output contract failed:",
@@ -403,6 +415,7 @@ def is_ambiguous_boundary_failure_message(
     return message.startswith(
         (
             "OpenRouter boundary failed:",
+            "Ollama boundary failed:",
             "OpenAI boundary failed:",
             "Codex boundary failed:",
             "Claude boundary failed:",
@@ -423,7 +436,9 @@ def is_harness_failure_message(
     return message.startswith(
         (
             "OpenRouter harness failed:",
+            "Ollama harness failed:",
             "OpenRouter decision failed:",
+            "Ollama decision failed:",
             "OpenAI harness failed:",
             "Codex harness failed:",
             "Claude harness failed:",

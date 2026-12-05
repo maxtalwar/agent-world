@@ -550,7 +550,7 @@ def _usd_rate_model(model: str) -> str | None:
 def _normalize_model_id(model: str) -> str:
     """Collapse provider spelling variants: ``gpt-5-6-luna`` == ``gpt-5.6-luna``."""
 
-    return model.lower().replace("[1m]", "").replace(".", "-")
+    return model.lower().replace("[1m]", "").replace(".", "-").replace(":", "-")
 
 
 def _rate_model(model: str) -> str | None:
