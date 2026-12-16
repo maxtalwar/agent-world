@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Iterable
 
 from agent_world.benchmarks import _merge_numeric_tree, score_benchmark_counts
+from agent_world.leaderboard_timing import TIMING_CHECK_RECIPES, successful_seconds
 from agent_world.protocols import get_recipe, RECIPES
 from agent_world.run_report import _normalize_loaded_usage_record
 from agent_world.usage import (
@@ -972,15 +973,12 @@ def _pool_recipe_counts(records: list[dict[str, Any]]) -> tuple[dict, dict]:
     return raw, score_benchmark_counts(raw, recipe.id)
 
 
-def _timing_probe_seconds(reference: dict[str, Any]) -> list[float]:
+def _timing_probe_seconds(reference: dict[str, Any], model: str) -> list[float]:
     path = Path(__file__).resolve().parents[1] / reference["path"]
-    if hashlib.sha256(path.read_bytes()).hexdigest() != reference["sha256"]:
+    raw = path.read_bytes()
+    if hashlib.sha256(raw).hexdigest() != reference["sha256"]:
         raise ValueError(f"Timing probe changed since it was cataloged: {reference['path']}")
-    probe = json.loads(path.read_text())
-    seconds = [d["seconds"] for d in probe["decisions"] if not d.get("failure_kind")]
-    if not seconds:
-        raise ValueError(f"Timing probe has no successful decisions: {reference['path']}")
-    return seconds
+    return successful_seconds(raw, path.parent.name, model)
 
 
 def _insert_model_results(
@@ -1013,10 +1011,12 @@ def _insert_model_results(
             latency = _latency_summary(
                 [value for item in summaries for value in item["decision_seconds"]]
                 if all(item["complete"] for item in summaries) else [])
+        if model.get("suite") in TIMING_CHECK_RECIPES and not model.get("timing_probe"):
+            raise ValueError(f"Missing timing check for {model['model_key']}")
         if model.get("timing_probe"):
             # A sequential replay of the run's own prompts: time per decision
             # independent of how many calls the benchmark ran at once.
-            latency = _latency_summary(_timing_probe_seconds(model["timing_probe"]))
+            latency = _latency_summary(_timing_probe_seconds(model["timing_probe"], model["model_id"]))
 
         calls = sum(record["calls"] for record in records)
         reasoning = sum(record["reasoning_tokens"] for record in records)

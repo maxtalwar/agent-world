@@ -24,6 +24,7 @@ import time
 from urllib.parse import parse_qs, urlsplit
 
 try:
+    from .leaderboard_timing import TIMING_CHECK_RECIPES, checked_mean_seconds
     from .leaderboard_pricing import historical_run_cost
     from .leaderboard_launch import LaunchService, LaunchError, pinned_package
     from .benchmark_acceptance import accepted_report, single_seed_admission
@@ -33,6 +34,7 @@ try:
     from .world_viewer import WorldViewer, SnapshotUnavailable
     from .capability_reanalysis import policies as scoring_policies, rescore, formula as reanalysis_formula
 except ImportError:
+    from leaderboard_timing import TIMING_CHECK_RECIPES, checked_mean_seconds
     from leaderboard_pricing import historical_run_cost
     from leaderboard_launch import LaunchService, LaunchError, pinned_package
     from benchmark_acceptance import accepted_report, single_seed_admission
@@ -63,26 +65,6 @@ LABS = {
     "cohere": ("Cohere", r"cohere|command-r|command-a"),
     "minimax": ("MiniMax", r"minimax"),
 }
-
-
-# Boards whose time per decision comes from a sequential timing check. A finished
-# run joins one only once its check exists, so every row's time is comparable.
-# Keep in step with agent_world.timing_probe.TIMING_CHECK_RECIPES.
-TIMING_CHECK_RECIPES = {"participant-v9"}
-
-
-def checked_mean_seconds(root, run_id):
-    """Mean seconds per successful decision from the run's sequential timing check, if any.
-
-    Benchmarks run decisions in parallel and some providers slow every call under
-    load; the check replays recorded prompts one at a time, so it is comparable.
-    """
-    try:
-        decisions = json.loads((Path(root) / "runs/jobs" / run_id / "timing-probe.json").read_text())["decisions"]
-    except (OSError, ValueError, KeyError, TypeError):
-        return None
-    seconds = [d["seconds"] for d in decisions if not d.get("failure_kind")]
-    return sum(seconds) / len(seconds) if seconds else None
 
 
 def mean_decision_time(reports):
@@ -509,10 +491,17 @@ class LeaderboardStore:
                 if not r.get("certified") and not admission:
                     run["warnings"].append("Awaiting a complete, unique set of required seeds; no replicated rank yet.")
                     continue
-                if (job.get("recipe") or job.get("protocol")) in TIMING_CHECK_RECIPES \
-                        and checked_mean_seconds(self.root, job["run_id"]) is None:
-                    run["warnings"].append("Awaiting the sequential timing check; not on the board yet.")
-                    continue
+                if (job.get("recipe") or job.get("protocol")) in TIMING_CHECK_RECIPES:
+                    try:
+                        seconds = checked_mean_seconds(self.root, job["run_id"], job["config"]["model"]["id"])
+                    except FileNotFoundError:
+                        run["warnings"].append("Awaiting the sequential timing check; not on the board yet.")
+                        continue
+                    except (OSError, ValueError) as exc:
+                        run["warnings"].append(f"Cannot verify the timing check for this run. {exc}")
+                        continue
+                else:
+                    seconds = mean_decision_time(reports)
                 costs = [missing_costs.get(x["seed"]) if missing_costs.get(x["seed"]) is not None
                          else x.get("api_list_cost_usd") for x in r["required_replications"]]
                 rows.append({
@@ -529,7 +518,7 @@ class LeaderboardStore:
                     "cost": sum(costs) / len(costs) if costs and all(x is not None for x in costs) else None,
                     "reasoning": r.get("mean_reasoning_tokens_per_call"),
                     "reasoning_estimated": r.get("reasoning_tokens_estimated", False),
-                    "latency": None, "mean_decision_seconds": checked_mean_seconds(self.root, job["run_id"]) or mean_decision_time(reports),
+                    "latency": None, "mean_decision_seconds": seconds,
                     "commit": job.get("launch_commit"),
                     "seed_scores": [{"seed": s["seed"], "scores": {
                         k: v.get("score") for k, v in s["scores"].items()

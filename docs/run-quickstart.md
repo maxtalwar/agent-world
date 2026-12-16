@@ -149,7 +149,7 @@ Every config has these top-level fields:
 | `protocol` | Benchmark only: any registered JSON recipe ID; new current-suite configs explicitly select participant-v8-revised (the omitted-protocol legacy default remains v7). Locks the selected recipe’s certification settings. |
 | `recipe` | Optional experiment defaults from any registered JSON recipe. World, effort, population, horizon, and seeds remain overridable; this does not request certification. |
 | `model` | Provider boundary, callable model ID, reasoning effort, or an experimental mixed population. |
-| `seeds` | Cells to launch. Defaults to `[11, 41]` for a benchmark and `[11]` for an experiment. |
+| `seeds` | Experiments default to `[11]`. Benchmarks default to the required seeds in the recipe. Fable defaults to `[41]` when available, which leaves the result provisional. |
 | `world` | Preset and optional world treatments. Omit locked benchmark settings; the protocol owns them. |
 | `runtime` | Horizon, population size, concurrency, quota allowance, and progress logging. |
 | `harness` | Connector, conversation, validation, assignment, and startup-gate settings. |

@@ -55,6 +55,17 @@ class LeaderboardTests(unittest.TestCase):
         path.write_text(json.dumps(job))
         return job, path
 
+    def test_bad_timing_evidence_keeps_the_run_visible_but_unranked(self):
+        job, path = self.fixture(recipe="participant-v9")
+        job.update(recipe="participant-v9", protocol="participant-v9")
+        with patch.object(self.store, "aggregate", return_value={"results": [{"certified": True}]}):
+            for content, message in [(None, "Awaiting"), ("{", "Cannot verify"), ("{}", "Cannot verify")]:
+                if content is not None:
+                    path.with_name("timing-probe.json").write_text(content)
+                run, rows, _ = self.store.managed_run(job, path)
+                self.assertEqual(rows, [])
+                self.assertIn(message, " ".join(run["warnings"]))
+
     def test_quota_checkpoint_preserves_controller_state_and_event_timing(self):
         job, path = self.fixture(complete=False)
         cell = job["cells"][0]
@@ -343,16 +354,39 @@ class DecisionTimingTests(unittest.TestCase):
         self.assertEqual(mean_decision_time(reports),5)
         self.assertIsNone(mean_decision_time(reports+[{}]))
 
-    def test_timing_check_uses_successful_sequential_decisions(self):
+    def test_timing_check_uses_only_valid_samples_from_this_run(self):
         from agent_world.leaderboard import checked_mean_seconds
         with tempfile.TemporaryDirectory() as root:
-            self.assertIsNone(checked_mean_seconds(root, "demo"))
             job = Path(root) / "runs/jobs/demo"
             job.mkdir(parents=True)
-            (job / "timing-probe.json").write_text(json.dumps({"decisions": [
-                {"seconds": 2.0, "failure_kind": None}, {"seconds": 4.0, "failure_kind": None},
-                {"seconds": 90.0, "failure_kind": "timeout"}]}))
-            self.assertEqual(checked_mean_seconds(root, "demo"), 3.0)
+            sample = {"schema_version": 1, "method": "sequential-replay-v1", "model": "test",
+                      "run_id": "demo", "calls": 3, "successful_calls": 2, "decisions": [
+                          {"seconds": 2.0, "failure_kind": None}, {"seconds": 4.0, "failure_kind": None},
+                          {"seconds": 90.0, "failure_kind": "timeout"}]}
+            path = job / "timing-probe.json"
+            path.write_text(json.dumps(sample))
+            self.assertEqual(checked_mean_seconds(root, "demo", "test"), 3.0)
+            for change in ({"run_id": "other"}, {"model": "other"}, {"method": "parallel"},
+                           {"calls": 2}, {"successful_calls": 1}, {"decisions": []},
+                           *({"decisions": [dict(seconds=v, failure_kind=None), *sample["decisions"][1:]]}
+                             for v in (-1, True, None, float("nan"), float("inf")))):
+                with self.subTest(change=change), self.assertRaises(ValueError):
+                    path.write_text(json.dumps({**sample, **change}))
+                    checked_mean_seconds(root, "demo", "test")
+
+    def test_standalone_dashboard_starts_without_the_checkout(self):
+        import subprocess
+        import sys
+        source = Path(__file__).resolve().parents[1]
+        installer = (source / "scripts/install-leaderboard.ps1").read_text()
+        install = installer.split(" = @'", 1)[1].split("'@", 1)[0]
+        with tempfile.TemporaryDirectory() as root:
+            for name in ("agent_world", "scripts"):
+                (Path(root) / name).symlink_to(source / name, target_is_directory=True)
+            subprocess.run([sys.executable, "-c", install], cwd=root, check=True)
+            app = Path(root) / ".local/leaderboard-app"
+            subprocess.run([sys.executable, "-E", "-S", "leaderboard.py", "--help"],
+                           cwd=app, stdout=subprocess.DEVNULL, check=True)
 
     def test_v9_boards_wait_for_the_timing_check(self):
         from agent_world.leaderboard import TIMING_CHECK_RECIPES

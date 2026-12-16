@@ -26,14 +26,11 @@ from agent_world.brain_runtime import BrainRuntime
 from agent_world.env import load_dotenv
 from agent_world.interface import PreparedObservation, build_observation, build_static_context
 from agent_world.io import atomic_write_json
+from agent_world.leaderboard_timing import METHOD, TIMING_CHECK_RECIPES
 from agent_world.models import WorldConfig
 from agent_world.protocols import get_recipe
 from agent_world.world import WorldEngine
 
-METHOD = "sequential-replay-v1"
-# Boards whose time per decision comes from this check; finalization starts it
-# automatically for their benchmarks, and the dashboard waits for it.
-TIMING_CHECK_RECIPES = {"participant-v9"}
 RETRY_SECONDS = 1800.0
 
 
@@ -153,11 +150,11 @@ def start_after_finalization(job: dict[str, Any], root: Path, *, popen=None) -> 
         return False
     import subprocess
     import sys
-    log = open(root / "runs/jobs" / job["run_id"] / "timing-probe.log", "a", encoding="utf-8")
-    (popen or subprocess.Popen)(
-        [sys.executable, "-m", "agent_world.timing_probe", job["run_id"], "--root", str(root), "--retry-hours", "24"],
-        cwd=str(Path(__file__).resolve().parents[1]), stdout=log, stderr=log, stdin=subprocess.DEVNULL,
-        start_new_session=True)
+    with open(root / "runs/jobs" / job["run_id"] / "timing-probe.log", "a", encoding="utf-8") as log:
+        (popen or subprocess.Popen)(
+            [sys.executable, "-m", "agent_world.timing_probe", job["run_id"], "--root", str(root), "--retry-hours", "24"],
+            cwd=str(Path(__file__).resolve().parents[1]), stdout=log, stderr=log, stdin=subprocess.DEVNULL,
+            start_new_session=True)
     return True
 
 

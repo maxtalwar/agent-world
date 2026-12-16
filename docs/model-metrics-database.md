@@ -6,13 +6,10 @@ The durable simulation evidence store is
 human-readable projection of its certified benchmark layer; benchmark
 eligibility does not determine whether a run is admitted to the database.
 
-The database is generated from the explicit source catalog in
-[`data/run-sources.json`](../data/run-sources.json). This replaces the former
-`data/model-benchmark-sources.json` name because the catalog now accepts every
-simulation kind. The catalog alone is authoritative and sufficient to recreate
-the generated SQLite file. It distinguishes benchmark trials, controlled
-variants, experiments, and diagnostics while preserving every existing
-inclusion or exclusion disposition.
+A fresh clone includes the queryable database. Rebuilding it requires
+the [source catalog](../data/run-sources.json) and the files it references,
+including local reports, usage ledgers and timing samples. Some of those
+files live outside Git.
 
 The layering is deliberate: `runs` admits all final cataloged simulations;
 `run_cohorts` describes each run's one or more model populations;
@@ -240,6 +237,11 @@ durations by resolved (run, tick, agent) decision, including retries while
 excluding between-call quota waits. Missing or orphan timing makes the mean
 unavailable. `decisions.committed` retains attempt disposition; raw attempt
 durations and tick metrics remain available for diagnosis.
+
+V9 measures time per decision by replaying sampled prompts one at a time.
+The mean includes successful calls only. The catalog pins each timing file
+by SHA-256. A missing or invalid sample cannot be replaced with times from
+the parallel run. The original decision and tick tables still describe the run.
 
 ## Post-hoc capability projections (schema 5)
 
