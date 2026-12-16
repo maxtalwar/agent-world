@@ -13,6 +13,19 @@ from agent_world.world import WorldEngine
 
 
 class WorldEngineTests(unittest.TestCase):
+    def test_scripted_demo_uses_only_affordable_actions(self):
+        from agent_world.agents import SurvivalBrain
+        engine = WorldEngine.create(WorldConfig(seed=11, width=16, height=16, economy_mode="organic",
+                                                geography_mode="dispersed", world_variant="frontier"),
+                                    agent_names=["A", "B", "C", "D", "E"])
+        brain = SurvivalBrain()
+        for _ in range(25):
+            engine.tick({key: brain.decide(build_observation(engine.state, key))
+                         for key, agent in engine.state.agents.items() if agent.alive})
+        kinds = Counter(e.type for e in engine.state.events)
+        self.assertEqual(kinds["invalid_action"], 0)
+        self.assertTrue({"move", "gather", "consume", "wait"} <= kinds.keys())
+
     def make_engine(self, agents: int = 2) -> WorldEngine:
         config = WorldConfig(seed=3)
         return WorldEngine.create(config=config, agent_names=[f"A{i + 1}" for i in range(agents)])

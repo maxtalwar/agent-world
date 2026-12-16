@@ -22,10 +22,19 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-15 — The scripted demo mistook exhaustion for a reason to keep working
 
-
-
-
+**In the five-agent README example, 151 of 154 invalid actions came from
+trying to move or work without enough energy.** At `fef19fa`, seed 11,
+25 turns, the script never rested. Across seeds 1–100 with the same settings
+it produced 14,655 invalid actions and 296 deaths among 500 agents. The
+simpler script gathers food and water, checks carrying room and movement
+costs, and rests. In the same worlds it produced zero invalid actions,
+14 contention failures and zero deaths by turn 25. It also dropped mining,
+chopping and crafting, so this comparison cannot isolate the effect of rest.
+This is a change to the scripted example only. See
+[`SurvivalBrain`](../agent_world/agents.py) and the seed-11 regression in
+[`test_world.py`](../tests/test_world.py).
 
 ## 2026-12-02 - Claude costs were understated because the CLI writes 1-hour cache entries
 
