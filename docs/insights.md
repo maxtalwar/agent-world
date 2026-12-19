@@ -22,6 +22,27 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — GPT-6.3 Astra nearly eliminated last-winter damage while barely reasoning
+
+**GPT-6.3 Astra scored 88.8 on certified participant-v9, 17.5 points above
+Fable 5.2 (71.3), while recording 2.2 reasoning tokens per decision.** Only
+294 of its 2,400 decisions recorded any reasoning; GPT-6.1 Sol averaged 107
+tokens and GPT-6.2 Sol 47.5 at the same low effort. Astra led on every seed:
+its worst (82.6, seed 41) beat the best seed of Fable 5.2 (76.1), GPT-6.1 Sol
+(74.4), GPT-6.2 Sol (71.6) and Opus 5.5 (61.8). The gap is survival in winter.
+Across three seeds Astra's agents lost 9 health points in the last winter,
+against 198 for Fable 5.2 and 204 for GPT-6.1 Sol, and 335 over the whole run
+against 842 and 1,026. None of its damage events involved hunger. It supplied
+structure upkeep more often (225 times, against 114 and 142), stored goods
+more often (198, against 15 and 68), and made fewer invalid actions (203,
+against 461 and 405). Those differences accompany the result; no controlled
+run shows which one caused it. Farming does not explain it alone: seed 41 had
+only 10 farm actions. Same recipe, seeds, scoring and worker limits, with no
+failed timing calls. The Codex CLI was newer (0.177.3), so a small harness
+contribution is not excluded. Runs: `gpt-6-3-astra-v9-20261219`,
+`claude-fable-5-2-v9-20261129`, `gpt-6-1-sol-v9-20261128`,
+`gpt-6-2-sol-v9-20261128`, `claude-opus-5-5-v9-20261127`.
+
 ## 2026-12-19 — Retrying a frozen tick changed the measured cost of a decision
 
 **The database missed 79 provider attempts in six published results even though

@@ -1757,6 +1757,39 @@
         "path": "runs/jobs/qwen-4-35b-a3b-v9-20261205c/timing-probe.json",
         "sha256": "5b44e371642631a7fb34307e6012db1df753fff06d442702fd5299d3107aed6a"
       }
+    },
+    {
+      "model_key": "gpt-6.3-astra-participant-v9",
+      "model_id": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Certified seeds 11, 41, and 73 on participant-v9 at low effort. Codex CLI 0.177.3.",
+      "runs": [
+        {
+          "run_id": "gpt-6-3-astra-v9-20261219:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/gpt-6-3-astra-v9-20261219/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-3-astra-v9-20261219:seed-41",
+          "seed": 41,
+          "report_path": "runs/managed/gpt-6-3-astra-v9-20261219/seed-41/run-report.json",
+          "kind": "benchmark_trial"
+        },
+        {
+          "run_id": "gpt-6-3-astra-v9-20261219:seed-73",
+          "seed": 73,
+          "report_path": "runs/managed/gpt-6-3-astra-v9-20261219/seed-73/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/gpt-6-3-astra-v9-20261219/timing-probe.json",
+        "sha256": "652487f330e35fda3c7701a4b0581bb287b40d16b5f0f938089e869a3337db29"
+      }
     }
   ],
   "benchmark_acceptances": [

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "run_id": "gpt-6-3-astra-v9-20261219",
+  "kind": "benchmark",
+  "protocol": "participant-v9",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11,
+    41,
+    73
+  ],
+  "runtime": {
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    }
+  },
+  "source": {
+    "commit": "c6bc3061270fffadba24ae39ebf33756fdafab84"
+  }
+}

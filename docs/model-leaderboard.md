@@ -4,6 +4,7 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 
 | Model | Capability | Execution | Production | Cost/run | Mean time/decision |
 |---|---:|---:|---:|---:|---:|
+| GPT-6.3 Astra | 88.8 | 97.7 | 232.9 | $47.15 | 5.55s |
 | Fable 5.2 | 71.3 | 94.5 | 169.5 | $60.06 | 5.27s |
 | GPT-6.1 Sol | 65.1 | 95.1 | 183.6 | $12.35 | 8.45s |
 | GPT-6.2 Sol | 60.3 | 95.4 | 175.7 | $14.16 | 8.93s |
