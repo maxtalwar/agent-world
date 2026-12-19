@@ -64,6 +64,21 @@ class FactorialExperimentTests(unittest.TestCase):
         self.assertNotIn("future_field", applied)
         self.assertEqual(unsupported, {"future_field": "not-yet-supported"})
 
+    def test_factorial_cell_uses_the_requested_connector_settings(self):
+        # Stop at construction, before any connector or session can start.
+        with tempfile.TemporaryDirectory() as temp, patch(
+            "agent_world.experiments.create_brains", side_effect=KeyboardInterrupt
+        ) as create:
+            with self.assertRaises(KeyboardInterrupt):
+                run_factorial_experiment(
+                    out_dir=Path(temp) / "experiment", agents=1, ticks=1, seeds=[11],
+                    brain="codex", model="fixture", connector_profile="connector-v3",
+                    conversation_mode="persistent-conversation-v1", session_max_turns=4,
+                )
+            spec = create.call_args.args[1]
+            self.assertEqual((spec.connector_profile, spec.conversation_mode, spec.session_max_turns),
+                             ("connector-v3", "persistent-conversation-v1", 4))
+
     def test_survival_run_writes_auditable_manifests_and_aggregate(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             output = Path(temp_dir) / "experiment"

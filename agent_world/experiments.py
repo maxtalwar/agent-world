@@ -1,9 +1,7 @@
 """Reproducible factorial experiments for Agent World.
 
-The experiment runner deliberately defaults to the local ``SurvivalBrain``. An
-LLM is only contacted when the caller explicitly selects ``brain="openrouter"``,
-``brain="codex"``, ``brain="claude"``, ``brain="cursor"``, or
-``brain="devin"``, ``brain="grok"``, or ``brain="zcode"``.
+The runner defaults to the local ``SurvivalBrain``. Only an explicitly
+selected model connector can contact a provider.
 Every cell gets its own directory, usage log, provenance manifest, report, and
 raw outputs so interrupted or mixed-provider batches remain auditable.
 """
@@ -22,28 +20,26 @@ import sys
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
-from agent_world.brain_factory import BrainSpec, create_brains
+from agent_world.brain_factory import BrainSpec, SUPPORTED_BRAIN_TYPES, create_brains
 from agent_world.brain_runtime import BrainRuntime
-from agent_world.claude_brain import ClaudeBrain, build_claude_prompts
-from agent_world.codex_brain import CodexBrain, build_codex_prompt, summarize_plan_usage
-from agent_world.cursor_brain import CursorBrain, build_cursor_prompt
+from agent_world.claude_brain import build_claude_prompts
+from agent_world.codex_brain import build_codex_prompt, summarize_plan_usage
+from agent_world.cursor_brain import build_cursor_prompt
 from agent_world.interface import build_dynamic_observation, build_observation, build_static_context
 from agent_world.io import atomic_write_json as _atomic_write_json
 from agent_world.io import atomic_write_text as _atomic_write_text
 from agent_world.metrics import compute_metrics
 from agent_world.models import WorldConfig
-from agent_world.openrouter_brain import OpenRouterBrain
 from agent_world.decision_contract import SYSTEM_INSTRUCTIONS
 from agent_world.persistence import IncrementalRunWriter
 from agent_world.session import SimulationSession
 from agent_world.usage import summarize_codex_simulation_credits
-from agent_world.devin_brain import DevinBrain, build_devin_prompt
-from agent_world.grok_brain import GrokBrain, build_grok_prompts
+from agent_world.devin_brain import build_devin_prompt
+from agent_world.grok_brain import build_grok_prompts
 from agent_world.antigravity_brain import AntigravityBrain
 from agent_world.muse_brain import MuseBrain
-from agent_world.ollama_brain import OllamaBrain
-from agent_world.headless_brain import HeadlessBrain, build_headless_prompt
-from agent_world.zcode_brain import ZCodeBrain, build_zcode_prompt
+from agent_world.headless_brain import build_headless_prompt
+from agent_world.zcode_brain import build_zcode_prompt
 from agent_world.world import WorldEngine
 
 
@@ -168,22 +164,8 @@ def run_factorial_experiment(
         raise ValueError("ticks must be at least 1.")
     if agents < 1:
         raise ValueError("agents must be at least 1.")
-    if brain not in {
-        "survival",
-        "openrouter",
-        "codex",
-        "claude",
-        "cursor",
-        "devin",
-        "grok",
-        "zcode",
-        "antigravity",
-        "muse",
-        "ollama",
-    }:
-        raise ValueError(
-            "brain must be 'survival', 'openrouter', 'codex', 'claude', 'cursor', 'devin', 'grok', 'zcode', 'antigravity', 'muse', or 'ollama'."
-        )
+    if brain not in SUPPORTED_BRAIN_TYPES:
+        raise ValueError("brain must be one of " + ", ".join(sorted(SUPPORTED_BRAIN_TYPES)))
     if max_workers is not None and max_workers < 1:
         raise ValueError("max_workers must be at least 1.")
 
@@ -205,7 +187,6 @@ def run_factorial_experiment(
         conversation_mode=conversation_mode,
         session_max_turns=session_max_turns,
     )
-    effective_workers = experiment_brain_spec.max_workers or 1
     created_at = _utc_now()
     manifest_path = output_root / "experiment-manifest.json"
     summary_json_path = output_root / "summary.json"
@@ -238,15 +219,11 @@ def run_factorial_experiment(
             "width": width,
             "height": height,
             "log_agent_io": log_agent_io,
-            "max_workers": effective_workers,
-            "connector_profile": connector_profile,
-            "conversation_mode": conversation_mode,
-            "session_max_turns": session_max_turns,
-            **_declared_brain_settings(
-                brain,
-                experiment_brain_spec.model,
-                experiment_brain_spec.reasoning_effort,
-            ),
+            "max_workers": experiment_brain_spec.max_workers or 1,
+            "connector_profile": experiment_brain_spec.connector_profile,
+            "conversation_mode": experiment_brain_spec.conversation_mode,
+            "session_max_turns": experiment_brain_spec.session_max_turns,
+            **_declared_brain_settings(experiment_brain_spec),
         },
         "outputs": {
             "root": str(output_root),
@@ -286,11 +263,8 @@ def run_factorial_experiment(
                 unsupported_overrides=unsupported,
                 ticks=ticks,
                 agents=agents,
-                brain=brain,
-                model=model,
-                reasoning_effort=reasoning_effort,
+                brain_spec=experiment_brain_spec,
                 log_agent_io=log_agent_io,
-                max_workers=effective_workers,
                 progress_callback=progress_callback,
             )
             results.append(result)
@@ -323,11 +297,8 @@ def _run_single(
     unsupported_overrides: dict[str, Any],
     ticks: int,
     agents: int,
-    brain: str,
-    model: str | None,
-    reasoning_effort: str | None,
+    brain_spec: BrainSpec,
     log_agent_io: bool,
-    max_workers: int,
     progress_callback: Callable[[dict[str, Any]], None] | None,
 ) -> dict[str, Any]:
     run_dir = output_root / run_id
@@ -342,12 +313,6 @@ def _run_single(
     report_md_path = stem.with_name("run-report.md")
     manifest_path = run_dir / "manifest.json"
     created_at = _utc_now()
-    brain_spec = BrainSpec.resolve(
-        brain,
-        model=model,
-        reasoning_effort=reasoning_effort,
-        max_workers=max_workers,
-    )
     run_manifest: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
         "experiment_id": experiment_id,
@@ -371,21 +336,15 @@ def _run_single(
         "log_agent_io": log_agent_io,
         "config": asdict(config),
         "provenance": _code_provenance(),
-        "brain": _declared_brain_settings(
-            brain_spec.type, brain_spec.model, brain_spec.reasoning_effort
-        )
+        "brain": _declared_brain_settings(brain_spec)
         | {"type": brain_spec.type, "max_workers": brain_spec.max_workers},
         "hashes": _source_hashes(),
         "outputs": {
             "directory": str(run_dir),
             "events": str(events_path),
             "snapshot": str(snapshot_path),
-            "usage": (
-                str(usage_path)
-                if brain in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
-                else None
-            ),
-            "plan_usage": str(plan_usage_path) if brain == "codex" else None,
+            "usage": str(usage_path) if brain_spec.model_backed else None,
+            "plan_usage": str(plan_usage_path) if brain_spec.type == "codex" else None,
             "checkpoint": str(checkpoint_path),
             "report_json": str(report_json_path),
             "report_markdown": str(report_md_path),
@@ -417,13 +376,8 @@ def _run_single(
         )
         brains = create_brains(engine, brain_spec, runtime)
         first_brain = next(iter(brains.values()), None)
-        if isinstance(
-            first_brain,
-            (OpenRouterBrain, CodexBrain, ClaudeBrain, CursorBrain, DevinBrain, GrokBrain, ZCodeBrain),
-        ):
-            run_manifest["brain"] = _brain_runtime_settings(
-                first_brain, brain_spec.max_workers or 1
-            )
+        if brain_spec.model_backed and first_brain is not None:
+            run_manifest["brain"] = _brain_runtime_settings(first_brain, brain_spec)
 
         run_manifest["status"] = "running"
         _atomic_write_json(manifest_path, run_manifest)
@@ -474,13 +428,8 @@ def _run_single(
             plan_usage_path=plan_usage_path if brain_spec.type == "codex" else None,
         )
         session.start()
-        if isinstance(
-            first_brain,
-            (OpenRouterBrain, CodexBrain, ClaudeBrain, CursorBrain, DevinBrain, GrokBrain, ZCodeBrain),
-        ):
-            run_manifest["brain"] = _brain_runtime_settings(
-                first_brain, brain_spec.max_workers or 1
-            )
+        if brain_spec.model_backed and first_brain is not None:
+            run_manifest["brain"] = _brain_runtime_settings(first_brain, brain_spec)
         run_manifest["hashes"].update(_initial_prompt_hashes(engine, brain_spec.type))
         _atomic_write_json(manifest_path, run_manifest)
         result = session.run()
@@ -760,266 +709,62 @@ def _git_output(args: list[str], cwd: Path, *, strip: bool = True) -> str:
     return completed.stdout.strip() if strip else completed.stdout
 
 
-def _declared_brain_settings(brain: str, model: str | None, reasoning_effort: str | None) -> dict[str, Any]:
-    if brain == "survival":
-        return {
-            "provider": "local",
-            "model": "SurvivalBrain",
-            "reasoning_effort": None,
-            "api_style": None,
-            "base_url": None,
-        }
-    if brain == "codex":
-        return {
-            "provider": "codex_cli",
-            "model": model or os.environ.get("CODEX_MODEL", "gpt-5.6-luna"),
-            "reasoning_effort": reasoning_effort or os.environ.get("CODEX_REASONING_EFFORT", "low"),
-            "api_style": "codex_exec",
-            "base_url": None,
-            "billing_mode": "chatgpt_plan",
-            "timeout_seconds": int(os.environ.get("CODEX_TIMEOUT_SECONDS", "300")),
-        }
-    if brain == "claude":
-        return {
-            "provider": "claude_cli",
-            "model": model or os.environ.get("CLAUDE_MODEL", "claude-sonnet-5"),
-            "reasoning_effort": reasoning_effort or os.environ.get("CLAUDE_REASONING_EFFORT", "low"),
-            "api_style": "claude_print",
-            "base_url": None,
-            "billing_mode": "claude_plan",
-            "timeout_seconds": int(os.environ.get("CLAUDE_TIMEOUT_SECONDS", "300")),
-        }
-    if brain == "cursor":
-        return {
-            "provider": "cursor_cli",
-            "model": model or os.environ.get("CURSOR_MODEL", "cursor-grok-4.5"),
-            "reasoning_effort": reasoning_effort or os.environ.get("CURSOR_REASONING_EFFORT", "low"),
-            "api_style": "cursor_agent_print",
-            "base_url": None,
-            "billing_mode": "cursor_subscription",
-            "timeout_seconds": int(os.environ.get("CURSOR_TIMEOUT_SECONDS", "300")),
-        }
-    if brain == "grok":
-        return {
-            "provider": "grok_cli",
-            "model": model or os.environ.get("GROK_MODEL", "grok-4.6"),
-            "reasoning_effort": reasoning_effort or os.environ.get("GROK_REASONING_EFFORT", "medium"),
-            "api_style": "grok_single_json_schema",
-            "base_url": None,
-            "billing_mode": "grok_subscription",
-            "timeout_seconds": int(os.environ.get("GROK_TIMEOUT_SECONDS", "300")),
-        }
-    if brain in {"antigravity", "muse"}:
-        native = {"antigravity": AntigravityBrain, "muse": MuseBrain}[brain]
-        return {
-            "provider": native.provider,
-            "model": model or os.environ.get(f"{native.env_prefix}_MODEL", native.default_model),
-            "reasoning_effort": reasoning_effort or os.environ.get(f"{native.env_prefix}_REASONING_EFFORT", "low"),
-            "api_style": native.api_style, "base_url": None, "billing_mode": native.billing_mode,
-            "timeout_seconds": int(os.environ.get(f"{native.env_prefix}_TIMEOUT_SECONDS", "300")),
-        }
-    if brain == "zcode":
-        return {
-            "provider": "zcode_cli",
-            "model": model or os.environ.get("ZCODE_MODEL_ID", "glm-5.3"),
-            "reasoning_effort": reasoning_effort or os.environ.get("ZCODE_REASONING_EFFORT", "max"),
-            "api_style": "zcode_headless_json",
-            "base_url": None,
-            "billing_mode": "zai_coding_plan",
-            "timeout_seconds": int(os.environ.get("ZCODE_TIMEOUT_SECONDS", "300")),
-        }
-    if brain == "devin":
-        return {
-            "provider": "devin_cli",
-            "model": model or os.environ.get("DEVIN_MODEL", "swe-1-6-fast"),
-            "reasoning_effort": reasoning_effort
-            or os.environ.get("DEVIN_REASONING_EFFORT", "low"),
-            "api_style": "agent_client_protocol",
-            "base_url": None,
-            "billing_mode": "devin_subscription",
-            "connector_runtime": "devin_cli",
-            "timeout_seconds": int(
-                os.environ.get("DEVIN_TIMEOUT_SECONDS", "300")
-            ),
-        }
-    if brain == "ollama":
-        return {
-            "provider": "ollama",
-            "model": model or os.environ.get("OLLAMA_MODEL", "gemma4:26b"),
-            "reasoning_effort": reasoning_effort or os.environ.get("OLLAMA_REASONING_EFFORT", "low"),
-            "api_style": "chat",
-            "base_url": _safe_base_url(os.environ.get("OLLAMA_BASE_URL", "http://127.0.0.1:11434/v1").rstrip("/")),
-            "billing_mode": "local",
-        }
-    base_url = os.environ.get(
-        "OPENROUTER_BASE_URL",
-        "https://openrouter.ai/api/v1",
-    ).rstrip("/")
-    return {
-        "provider": "openrouter",
-        "model": model or os.environ.get("OPENROUTER_MODEL", "z-ai/glm-5.2"),
-        "reasoning_effort": (
-            reasoning_effort
-            or os.environ.get("OPENROUTER_REASONING_EFFORT", "medium")
-        ),
-        "api_style": "chat",
-        "base_url": _safe_base_url(base_url),
-        "provider_order": [
-            value.strip()
-            for value in os.environ.get("OPENROUTER_PROVIDER_ORDER", "").split(",")
-            if value.strip()
-        ],
-        "max_output_tokens": int(
-            os.environ.get("OPENROUTER_MAX_OUTPUT_TOKENS", "5000")
-        ),
-    }
+_API_STYLES = {
+    "codex": "codex_exec", "claude": "claude_print", "cursor": "cursor_agent_print",
+    "grok": "grok_single_json_schema", "zcode": "zcode_headless_json",
+    "antigravity": AntigravityBrain.api_style, "muse": MuseBrain.api_style,
+    "devin": "agent_client_protocol", "ollama": "chat", "openrouter": "chat",
+}
 
 
-def _brain_runtime_settings(
-    brain: OpenRouterBrain | CodexBrain | ClaudeBrain | CursorBrain | DevinBrain | GrokBrain | ZCodeBrain,
-    max_workers: int,
-) -> dict[str, Any]:
-    if isinstance(brain, CodexBrain):
-        return {
-            "type": "codex",
-            "provider": "codex_cli",
-            "model": brain.model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "codex_exec",
-            "base_url": None,
-            "billing_mode": "chatgpt_plan",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-            "session_max_turns": brain.session_max_turns,
-        }
-    if isinstance(brain, ClaudeBrain):
-        return {
-            "type": "claude",
-            "provider": "claude_cli",
-            "model": brain.model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "claude_print",
-            "base_url": None,
-            "billing_mode": "claude_plan",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-            "session_max_turns": brain.session_max_turns,
-        }
-    if isinstance(brain, CursorBrain):
-        return {
-            "type": "cursor",
-            "provider": "cursor_cli",
-            "model": brain.model,
-            "resolved_model": brain.resolved_model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "cursor_agent_print",
-            "base_url": None,
-            "billing_mode": "cursor_subscription",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-            "session_max_turns": brain.session_max_turns,
-        }
-    if isinstance(brain, GrokBrain):
-        return {
-            "type": "grok",
-            "provider": "grok_cli",
-            "model": brain.model,
-            "resolved_model": brain.resolved_model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "grok_single_json_schema",
-            "base_url": None,
-            "billing_mode": "grok_subscription",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-        }
-    if isinstance(brain, HeadlessBrain):
-        return {
-            "type": "antigravity" if isinstance(brain, AntigravityBrain) else "muse",
-            "provider": brain.provider, "model": brain.model, "resolved_model": brain.resolved_model,
-            "reasoning_effort": brain.reasoning_effort, "api_style": brain.api_style,
-            "base_url": None, "billing_mode": brain.billing_mode, "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds, "max_workers": max_workers,
-            "connector_profile": brain.connector_profile, "conversation_mode": brain.conversation_mode,
-            "cli_version": brain.cli_version,
-        }
-    if isinstance(brain, ZCodeBrain):
-        return {
-            "type": "zcode",
-            "provider": "zcode_cli",
-            "model": brain.model,
-            "resolved_model": brain.resolved_model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "zcode_headless_json",
-            "base_url": None,
-            "billing_mode": "zai_coding_plan",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-        }
-    if isinstance(brain, DevinBrain):
-        return {
-            "type": "devin",
-            "provider": "devin_cli",
-            "connector_runtime": "devin_cli",
-            "model": brain.model,
-            "resolved_model": brain.resolved_model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": "agent_client_protocol",
-            "base_url": None,
-            "billing_mode": "devin_subscription",
-            "executable": brain.executable,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_workers": max_workers,
-            "connector_profile": brain.connector_profile,
-            "conversation_mode": brain.conversation_mode,
-            "session_max_turns": brain.session_max_turns,
-        }
-    if isinstance(brain, OllamaBrain):
-        return {
-            "type": "ollama",
-            "provider": "ollama",
-            "model": brain.model,
-            "reasoning_effort": brain.reasoning_effort,
-            "api_style": brain.api_style,
-            "base_url": _safe_base_url(brain.base_url),
-            "billing_mode": "local",
-            "max_output_tokens": brain.max_output_tokens,
-            "timeout_seconds": brain.timeout_seconds,
-            "max_retries": brain.max_retries,
-            "max_workers": max_workers,
-        }
-    return {
-        "type": "openrouter",
-        "provider": "openrouter",
-        "model": brain.model,
-        "reasoning_effort": brain.reasoning_effort,
-        "api_style": brain.api_style,
-        "base_url": _safe_base_url(brain.base_url),
-        "provider_order": [
-            value.strip()
-            for value in os.environ.get("OPENROUTER_PROVIDER_ORDER", "").split(",")
-            if value.strip()
-        ],
-        "max_output_tokens": brain.max_output_tokens,
-        "timeout_seconds": brain.timeout_seconds,
-        "max_retries": brain.max_retries,
-        "min_request_interval_seconds": brain.min_request_interval_seconds,
-        "max_workers": max_workers,
+def _connector_settings(spec: BrainSpec) -> dict[str, Any]:
+    settings = {
+        "provider": spec.provider or "local",
+        "model": spec.model or "SurvivalBrain",
+        "reasoning_effort": spec.reasoning_effort,
+        "api_style": _API_STYLES.get(spec.type),
+        "base_url": None,
     }
+    if spec.type == "openrouter":
+        settings["provider_order"] = [
+            value.strip() for value in os.environ.get("OPENROUTER_PROVIDER_ORDER", "").split(",")
+            if value.strip()
+        ]
+    elif spec.billing_mode:
+        settings["billing_mode"] = spec.billing_mode
+    if spec.type == "devin":
+        settings["connector_runtime"] = spec.provider
+    return settings
+
+
+def _declared_brain_settings(spec: BrainSpec) -> dict[str, Any]:
+    settings = _connector_settings(spec)
+    if spec.type in {"openrouter", "ollama"}:
+        default = "https://openrouter.ai/api/v1" if spec.type == "openrouter" else "http://127.0.0.1:11434/v1"
+        settings["base_url"] = _safe_base_url(os.environ.get(f"{spec.type.upper()}_BASE_URL", default).rstrip("/"))
+        if spec.type == "openrouter":
+            settings["max_output_tokens"] = int(os.environ.get("OPENROUTER_MAX_OUTPUT_TOKENS", "5000"))
+    elif spec.model_backed:
+        settings["timeout_seconds"] = int(os.environ.get(f"{spec.type.upper()}_TIMEOUT_SECONDS", "300"))
+    return settings
+
+
+def _brain_runtime_settings(brain: Any, spec: BrainSpec) -> dict[str, Any]:
+    settings = _connector_settings(spec)
+    settings.update(type=spec.type, model=brain.model, reasoning_effort=brain.reasoning_effort,
+                    timeout_seconds=brain.timeout_seconds, max_workers=spec.max_workers or 1)
+    if spec.type in {"openrouter", "ollama"}:
+        settings.update(api_style=brain.api_style, base_url=_safe_base_url(brain.base_url),
+                        max_output_tokens=brain.max_output_tokens, max_retries=brain.max_retries)
+        if spec.type == "openrouter":
+            settings["min_request_interval_seconds"] = brain.min_request_interval_seconds
+    else:
+        settings.update(executable=brain.executable, connector_profile=brain.connector_profile,
+                        conversation_mode=brain.conversation_mode)
+        for name in ("resolved_model", "session_max_turns", "cli_version"):
+            if hasattr(brain, name):
+                settings[name] = getattr(brain, name)
+    return settings
 
 
 def _run_summary(metrics: dict[str, Any], report: dict[str, Any], agent_count: int) -> dict[str, Any]:

@@ -24,10 +24,11 @@ from typing import Any, Iterable
 from agent_world.benchmarks import _merge_numeric_tree, score_benchmark_counts
 from agent_world.leaderboard_timing import TIMING_CHECK_RECIPES, successful_seconds
 from agent_world.protocols import get_recipe, RECIPES
-from agent_world.run_report import _normalize_loaded_usage_record
+from agent_world.run_report import load_usage_attempts, partial_usage_paths
 from agent_world.usage import (
     USD_RATE_CARD_EFFECTIVE_DATE,
     USD_RATE_CARD_SOURCES,
+    summarize_decision_latency,
     summarize_usd_cost,
 )
 
@@ -515,6 +516,13 @@ def _insert(connection: sqlite3.Connection, table: str, values: dict[str, Any]) 
     connection.execute(f"INSERT INTO {table} ({columns}) VALUES ({placeholders})", values)
 
 
+def _decision_latency(committed, attempts, outcome_policy):
+    if outcome_policy:
+        timing = summarize_decision_latency(committed, attempts)
+        return _latency_summary(timing["decision_seconds"])
+    return _latency_summary(row.get("duration_seconds") for row in committed)
+
+
 def _run_record(
     repo_root: Path,
     model: dict[str, Any],
@@ -533,24 +541,13 @@ def _run_record(
     )
     from agent_world.benchmark_acceptance import accepted_report
     report = accepted_report(repo_root, report_path, json.loads(report_path.read_text(encoding="utf-8")))
-    usage = [
-        _normalize_loaded_usage_record(json.loads(line))
-        for line in usage_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
     outcome_policy = _path_get(report, "benchmarks", "protocol", "scoring_policy") == "outcome-production"
-    if outcome_policy:
-        # Match report accounting: replayed record IDs are one physical attempt.
-        seen = set()
-        unique = []
-        for row in usage:
-            identity = row.get("record_id")
-            if identity and identity in seen:
-                continue
-            if identity:
-                seen.add(identity)
-            unique.append(row)
-        usage = unique
+    partials = partial_usage_paths(usage_path) if outcome_policy else []
+    observed = [{"path": str(path.relative_to(repo_root)), "sha256": _sha256(path)} for path in partials]
+    if observed != run_spec.get("partial_usage", []):
+        raise ValueError(f"Partial usage differs from the catalog for {report_path}")
+    attempts = load_usage_attempts(usage_path, partials, strict=True, deduplicate=outcome_policy)
+    usage = [row for row in attempts if row.get("committed", True)] if outcome_policy else attempts
     manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.exists() else {}
     benchmark_cohorts = _benchmark_cohorts(report)
     population_cohorts = _path_get(report, "population", "cohorts", default={}) or {}
@@ -578,13 +575,8 @@ def _run_record(
     construction = economy.get("construction") or {}
     institutions = economy.get("institutions") or {}
     trade = economy.get("trades") or {}
-    durations = [row.get("duration_seconds") for row in usage]
-    latency = _latency_summary(durations)
-    from agent_world.usage import summarize_decision_latency
-    if outcome_policy:
-        timing = summarize_decision_latency([row for row in usage if row.get("committed", True)], usage)
-        latency = _latency_summary(timing["decision_seconds"])
-    cost = summarize_usd_cost(usage)
+    latency = _decision_latency(usage, attempts, outcome_policy)
+    cost = summarize_usd_cost(attempts)
     cost_total = (
         _path_get(cost, "cost_usd", "total") if isinstance(cost, dict) and cost.get("available") else None
     )
@@ -714,12 +706,11 @@ def _run_record(
         agents = list(benchmark_cohort.get("agents") or population_cohort.get("agents") or [])
         if not agents:
             agents = sorted(str(agent) for agent, assigned in assignments.items() if assigned == cohort_id)
-        cohort_usage = [row for row in usage if row.get("agent_id") in set(agents)] if agents else list(usage)
-        cohort_latency = _latency_summary(row.get("duration_seconds") for row in cohort_usage)
-        if outcome_policy:
-            timing = summarize_decision_latency([row for row in cohort_usage if row.get("committed", True)], cohort_usage)
-            cohort_latency = _latency_summary(timing["decision_seconds"])
-        cohort_cost = summarize_usd_cost(cohort_usage)
+        members = set(agents)
+        cohort_attempts = [row for row in attempts if not members or row.get("agent_id") in members]
+        cohort_usage = [row for row in cohort_attempts if row.get("committed", True)] if outcome_policy else cohort_attempts
+        cohort_latency = _decision_latency(cohort_usage, cohort_attempts, outcome_policy)
+        cohort_cost = summarize_usd_cost(cohort_attempts)
         cohort_cost_total = (
             _path_get(cohort_cost, "cost_usd", "total")
             if isinstance(cohort_cost, dict) and cohort_cost.get("available")
@@ -836,7 +827,7 @@ def _run_record(
             "scores_json": _json(scores),
         }
     )
-    return run_record, cohort_records, usage, benchmark_record, aggregate_record
+    return run_record, cohort_records, attempts, benchmark_record, aggregate_record
 
 
 def _decision_record(
@@ -890,9 +881,11 @@ def _insert_tick_metrics(
     for decision in decisions:
         if decision.get("tick") is not None:
             by_tick[int(decision["tick"])].append(decision)
-    for tick, rows in sorted(by_tick.items()):
-        durations = [row.get("duration_seconds") for row in rows]
-        latency = _latency_summary(durations)
+    for tick, attempts in sorted(by_tick.items()):
+        rows = [row for row in attempts if row["committed"]]
+        if not rows:
+            continue
+        latency = _decision_latency(rows, attempts, len(rows) != len(attempts))
         starts = [
             float(row["decision_time_unix"]) - float(row["duration_seconds"])
             for row in rows
@@ -903,7 +896,7 @@ def _insert_tick_metrics(
             for row in rows
             if row.get("decision_time_unix") is not None and row.get("duration_seconds") is not None
         ]
-        costs = [row.get("api_list_cost_usd") for row in rows]
+        costs = [row.get("api_list_cost_usd") for row in attempts]
         deciding_agent_ids = {
             str(row["agent_id"]) for row in rows if row.get("agent_id") is not None
         }
@@ -973,12 +966,12 @@ def _pool_recipe_counts(records: list[dict[str, Any]]) -> tuple[dict, dict]:
     return raw, score_benchmark_counts(raw, recipe.id)
 
 
-def _timing_probe_seconds(reference: dict[str, Any], model: str) -> list[float]:
+def _timing_probe_seconds(reference: dict[str, Any], model: str) -> tuple[list[float], int]:
     path = Path(__file__).resolve().parents[1] / reference["path"]
     raw = path.read_bytes()
     if hashlib.sha256(raw).hexdigest() != reference["sha256"]:
         raise ValueError(f"Timing probe changed since it was cataloged: {reference['path']}")
-    return successful_seconds(raw, path.parent.name, model)
+    return successful_seconds(raw, path.parent.name, model), json.loads(raw)["calls"]
 
 
 def _insert_model_results(
@@ -1004,19 +997,20 @@ def _insert_model_results(
         decisions = [decision for record in records for decision in run_decisions[record["run_id"]]]
         latency = _latency_summary(decision.get("duration_seconds") for decision in decisions)
         if outcome_policy:
-            from agent_world.usage import summarize_decision_latency
             summaries = [summarize_decision_latency(
                 [d for d in run_decisions[r["run_id"]] if d["committed"]],
                 run_decisions[r["run_id"]]) for r in records]
             latency = _latency_summary(
                 [value for item in summaries for value in item["decision_seconds"]]
                 if all(item["complete"] for item in summaries) else [])
+        expected_times = sum(item["decisions"] for item in summaries) if outcome_policy else len(decisions)
         if model.get("suite") in TIMING_CHECK_RECIPES and not model.get("timing_probe"):
             raise ValueError(f"Missing timing check for {model['model_key']}")
         if model.get("timing_probe"):
             # A sequential replay of the run's own prompts: time per decision
             # independent of how many calls the benchmark ran at once.
-            latency = _latency_summary(_timing_probe_seconds(model["timing_probe"], model["model_id"]))
+            probe, expected_times = _timing_probe_seconds(model["timing_probe"], model["model_id"])
+            latency = _latency_summary(probe)
 
         calls = sum(record["calls"] for record in records)
         reasoning = sum(record["reasoning_tokens"] for record in records)
@@ -1099,7 +1093,7 @@ def _insert_model_results(
                 "api_list_cost_per_decision_usd": sum(float(value) for value in costs) / calls
                 if costs and all(value is not None for value in costs) and calls
                 else None,
-                "latency_coverage_pct": 100.0 * int(latency["samples"] or 0) / len(decisions) if decisions else 0.0,
+                "latency_coverage_pct": 100.0 * int(latency["samples"] or 0) / expected_times if expected_times else 0.0,
                 "latency_mean_seconds": latency["mean"],
                 "latency_median_seconds": latency["median"],
                 "latency_p90_seconds": latency["p90"],
@@ -1199,7 +1193,7 @@ def build_database(catalog_path: Path, output_path: Path, repo_root: Path | None
             "usd_rate_card_effective_date": USD_RATE_CARD_EFFECTIVE_DATE,
             "usd_rate_card_sources": _json(USD_RATE_CARD_SOURCES),
             "purpose": "Universal simulation-run evidence with benchmarking as a certification layer.",
-            "latency_semantics": "duration_seconds is end-to-end provider decision latency including adapter retries; tick concurrent_wall_span_seconds approximates user-visible world-turn latency.",
+            "latency_semantics": "Decision rows are attempts. Outcome timing sums retries per committed decision. Sequential probes use successful samples. Tick wall spans use committed rows.",
         }
         for key, value in metadata.items():
             connection.execute("INSERT INTO database_metadata(key, value) VALUES (?, ?)", (key, value))

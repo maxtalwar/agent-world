@@ -175,6 +175,13 @@ class LeaderboardTests(unittest.TestCase):
         self.assertEqual(gemini["subtitle"], "")
         self.assertIn("CLI update", gemini["note"])
 
+    def test_catalog_subset_status_uses_admitted_seed_count(self):
+        boards = LeaderboardStore(Path(__file__).resolve().parents[1]).canonical_boards()
+        board = next(b for b in boards if b["recipe"] == "participant-v9")
+        row = next(r for r in board["rows"] if r["model"] == "Fable 5")
+        self.assertEqual(row["seeds"], [11, 41])
+        self.assertEqual(row["status"], "Provisional · 2 seeds")
+
     def test_opus_context_suffix_is_not_a_display_name(self):
         self.assertEqual(model_label("claude-opus-5[1m]"), "Opus 5")
         self.assertEqual(model_label("claude-opus-5[1M]"), "Opus 5")
@@ -234,6 +241,14 @@ class LeaderboardTests(unittest.TestCase):
         Path(job["cells"][0]["run_manifest"]).write_text('{"status":"completed","final_tick":60}')
         run, _, _ = self.store.managed_run(job, path)
         self.assertEqual(run["cells"][0]["state"], "completed")
+
+    def test_restart_state_survives_a_paused_manifest(self):
+        job, path = self.fixture(complete=False)
+        cell = job["cells"][0]
+        cell["controller_state"] = "restart_scheduled"
+        Path(cell["run_manifest"]).write_text(json.dumps({"status": "paused_checkpoint"}))
+        run, _, _ = self.store.managed_run(job, path)
+        self.assertEqual(run["cells"][0]["operational_state"], "restart_scheduled")
 
     def test_terminal_manifest_wins_over_stale_heartbeat(self):
         job, path = self.fixture(complete=False)

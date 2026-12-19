@@ -44,6 +44,39 @@ class BenchmarkDatabaseTests(unittest.TestCase):
         self.assertIn("Muse Spark 1.2", output)
         self.assertNotIn("Fable 5", output)
 
+    def test_partial_attempts_are_pinned_and_never_count_as_new_decisions(self):
+        from agent_world.benchmark_db import _run_record
+        from agent_world.leaderboard_pricing import UsageCache
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            report = root / "run-report.json"
+            report.write_text(json.dumps({"benchmarks": {"protocol": {"scoring_policy": "outcome-production"}}}))
+            row = {"record_id": "done", "agent_id": "a", "tick": 1, "duration_seconds": 3,
+                   "provider": "codex_cli", "model": "gpt-6-astra", "prompt_tokens": 1000}
+            (root / "run-usage.jsonl").write_text(json.dumps(row))
+            partial = root / "run-usage-partial-tick-1.jsonl"
+            partial.write_text(json.dumps(row) + "\n" + json.dumps(dict(row, record_id="retry")))
+            spec = {"seed": 11, "report_path": report.name, "partial_usage": [
+                {"path": partial.name, "sha256": hashlib.sha256(partial.read_bytes()).hexdigest()}]}
+            model = {"model_key": "fixture"}
+            run, cohorts, attempts, _, _ = _run_record(root, model, spec)
+            self.assertEqual([r.get("committed", True) for r in attempts], [True, False])
+            self.assertEqual((run["calls"], run["prompt_tokens"]), (1, 1000))
+            self.assertEqual(run["latency_mean_seconds"], 6)
+            self.assertEqual(cohorts[0]["latency_mean_seconds"], 6)
+            cache = UsageCache(Path(__file__).resolve().parents[1])
+            cache.refresh([report])
+            cost, timing = cache.get(report)
+            self.assertIsNotNone(cost)
+            self.assertEqual(cost, run["api_list_cost_usd"])
+            self.assertEqual(timing["decision_seconds"], [6])
+            partial.write_text(json.dumps(row))
+            with self.assertRaisesRegex(ValueError, "Partial usage"):
+                _run_record(root, model, spec)
+            cache.refresh([report])
+            self.assertEqual(cache.get(report)[1]["decision_seconds"], [3])
+            self.assertEqual(cache.get(report)[0], cost / 2)
+
     def test_latency_summary_uses_interpolated_percentiles(self) -> None:
         summary = _latency_summary([1, 3])
 

@@ -232,7 +232,15 @@ Use `python3 -m agent_world.benchmark_db leaderboard --suite participant-v8`
 for the compact Model / Capability / Execution / Production / Cost/run /
 Mean time/decision projection.
 
-V8 costs include all unique recorded attempts. Latency groups those attempt
+V8 and V9 costs include all unique recorded attempts. For these recipes,
+list each sibling `run-usage-partial-tick-*.jsonl` in the run's `partial_usage`
+array in filename order, with repository-relative `path` and `sha256`. Omit
+the array when there are none. The builder rejects missing, changed or extra
+ledgers. Duplicate record IDs count once, with the main ledger taking precedence.
+Filter `decisions` on `committed = 1` to reproduce call and token totals.
+Tick wall spans use committed rows to avoid counting downtime during recovery.
+
+V8 latency groups those attempt
 durations by resolved (run, tick, agent) decision, including retries while
 excluding between-call quota waits. Missing or orphan timing makes the mean
 unavailable. `decisions.committed` retains attempt disposition; raw attempt

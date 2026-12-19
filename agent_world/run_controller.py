@@ -14,6 +14,7 @@ from typing import Any
 from agent_world.jsonl_tail import tail_for
 from agent_world.managed_observer import read_control
 from agent_world.io import atomic_write_json
+from agent_world.run_state import RESTART_SCHEDULED
 from agent_world.managed_runs import (
     CONTROLLER_POLL_SECONDS,
     CONTROLLER_PROGRESS_INTERVAL_TICKS,
@@ -245,7 +246,7 @@ def _schedule_or_resume(
     if scheduled is None:
         scheduled = now + timedelta(seconds=_backoff(cell, policy))
         cell["next_auto_resume_at_utc"] = _iso(scheduled)
-        cell["controller_state"] = "restart_scheduled"
+        cell["controller_state"] = RESTART_SCHEDULED
         _append_controller_event(
             job,
             "auto_resume_scheduled",

@@ -6,9 +6,9 @@ import time
 from pathlib import Path
 from agent_world.managed_runs import _job_lock, _launch_job_controller, _tmux_active
 from agent_world.io import atomic_write_json
+from agent_world.run_state import ACTIVE_CELLS
 
 LOG = logging.getLogger(__name__)
-ACTIVE_CELLS = {"running", "waiting_quota", "launching", "resume_scheduled", "stalled_process_reaped"}
 
 
 def eligible(job):

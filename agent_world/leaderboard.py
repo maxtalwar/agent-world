@@ -25,7 +25,8 @@ from urllib.parse import parse_qs, urlsplit
 
 try:
     from .leaderboard_timing import TIMING_CHECK_RECIPES, checked_mean_seconds
-    from .leaderboard_pricing import historical_run_cost
+    from .leaderboard_pricing import UsageCache
+    from .run_state import TERMINAL_STATES, operational_state
     from .leaderboard_launch import LaunchService, LaunchError, pinned_package
     from .benchmark_acceptance import accepted_report, single_seed_admission
     from .muse_pricing import historical_cost as muse_historical_cost
@@ -35,7 +36,8 @@ try:
     from .capability_reanalysis import policies as scoring_policies, rescore, formula as reanalysis_formula
 except ImportError:
     from leaderboard_timing import TIMING_CHECK_RECIPES, checked_mean_seconds
-    from leaderboard_pricing import historical_run_cost
+    from leaderboard_pricing import UsageCache
+    from run_state import TERMINAL_STATES, operational_state
     from leaderboard_launch import LaunchService, LaunchError, pinned_package
     from benchmark_acceptance import accepted_report, single_seed_admission
     from muse_pricing import historical_cost as muse_historical_cost
@@ -67,11 +69,11 @@ LABS = {
 }
 
 
-def mean_decision_time(reports):
+def mean_decision_time(reports, timings=None):
     """Pool recorded decision durations, not rounded per-seed averages."""
     durations = []
-    for report in reports:
-        latency = report.get("usage", {}).get("decision_latency") or {}
+    for index, report in enumerate(reports):
+        latency = (timings and timings[index]) or report.get("usage", {}).get("decision_latency") or {}
         values = latency.get("decision_seconds")
         if not values or latency.get("complete") is False:
             return None
@@ -234,6 +236,10 @@ def new_board(recipe: str, digest: str = "") -> dict:
     }
 
 
+def provisional_status(seeds):
+    return f"Provisional · {len(seeds)} seed" + ("" if len(seeds) == 1 else "s")
+
+
 class LeaderboardStore:
     def __init__(self, root: Path, refresh_seconds: int = 30):
         self.root = root.resolve()
@@ -241,14 +247,18 @@ class LeaderboardStore:
         self.lock = threading.Lock()
         self.payload = None
         self.next_refresh = 0.0
+        self.usage_cache = UsageCache(self.root)
         self.aggregates = {}
         self.aggregates_lock = threading.Lock()
 
     def canonical_boards(self) -> list[dict]:
         database = self.root / "data/model-benchmarks.sqlite"
         catalog_path = self.root / "data/run-sources.json"
+        catalog = read_json(catalog_path) if catalog_path.exists() else {}
+        admissions = {(a["recipe"], a["report_path"], a["report_sha256"], a["seed"])
+                      for a in catalog.get("single_seed_admissions", [])}
         display_subtitles = {m["model_key"]: m["display_subtitle"]
-                             for m in (read_json(catalog_path).get("models", []) if catalog_path.exists() else [])
+                             for m in catalog.get("models", [])
                              if isinstance(m.get("display_subtitle"), str)}
         # Open each refresh afresh: the builder atomically replaces the database.
         with sqlite3.connect(database.as_uri() + "?mode=ro", uri=True) as conn:
@@ -278,18 +288,21 @@ class LeaderboardStore:
                         reanalysis = json.loads(revised[0])
                 board["columns"] = ([["capability", "Capability"], ["execution", "Accuracy"], ["production", "Agency"]]
                                     if "capability" in scores else CLASSIC_COLUMNS)
-                seeds = [x[0] for x in conn.execute("""
-                    SELECT DISTINCT runs.seed FROM runs
+                evidence = conn.execute("""
+                    SELECT DISTINCT runs.seed, source_report, report_sha256 FROM runs
                     JOIN run_cohorts USING(run_id) JOIN benchmark_trials USING(run_id)
                     WHERE run_cohorts.model = ? AND included_in_model_result = 1
                     ORDER BY runs.seed
-                """, (r["model_key"],))]
+                """, (r["model_key"],)).fetchall()
+                seeds = [x["seed"] for x in evidence]
+                admitted = evidence and all(
+                    (recipe, x["source_report"], x["report_sha256"], x["seed"]) in admissions for x in evidence)
                 board["rows"].append({
                     "id": r["model_key"], "model": ("Grok 4.6" if r["label"] == "Grok 4.6 Build via Grok CLI" else r["label"]), "rank": r["rank"],
                     "lab": model_lab(r["model_key"]),
                     "scores": {k: v.get("score") for k, v in scores.items()},
                     "formulas": {k: v.get("formula", "") for k, v in scores.items()},
-                    "status": "Provisional · 1 seed" if len(seeds) == 1 else "Controlled variant" if r["controlled_variant"] else "Replicated",
+                    "status": provisional_status(seeds) if admitted or len(seeds) == 1 else "Controlled variant" if r["controlled_variant"] else "Replicated",
                     "subtitle": display_subtitles.get(r["model_key"]),
                     "note": r["variant_note"], "seeds": seeds,
                     "cost": r["api_list_cost_per_run_usd"],
@@ -298,14 +311,9 @@ class LeaderboardStore:
                     "latency": r["latency_median_seconds"],
                     "mean_decision_seconds": r["latency_mean_seconds"],
                     "seed_scores": [], "commit": None, "reanalysis": reanalysis,
-                    "worlds": [WorldViewer(self.root).evidence_reference(x[0], x[1]) for x in conn.execute(
-                        "SELECT DISTINCT r.source_report, r.seed FROM runs r JOIN run_cohorts c USING(run_id) "
-                        "JOIN benchmark_trials t USING(run_id) WHERE c.model=? AND t.included_in_model_result=1 ORDER BY r.seed",
-                        (r["model_key"],))],
-                    "evidence_paths": [str(within(self.root, x[0])) for x in conn.execute(
-                        "SELECT DISTINCT r.source_report FROM runs r JOIN run_cohorts c USING(run_id) "
-                        "JOIN benchmark_trials t USING(run_id) WHERE c.model=? AND t.included_in_model_result=1",
-                        (r["model_key"],))],
+                    "worlds": [WorldViewer(self.root).evidence_reference(x["source_report"], x["seed"])
+                               for x in evidence],
+                    "evidence_paths": [str(within(self.root, x["source_report"])) for x in evidence],
                 })
         return list(boards.values())
 
@@ -320,16 +328,13 @@ class LeaderboardStore:
             return cached
         # Match the recorded report fingerprint; neither launch nor recovery
         # source is unconditionally authoritative for every historical report.
-        candidates = [job.get("source_root")]
-        candidates += [cell.get("worktree") for cell in job["cells"]]
-        candidates += [job.get("execution_root")]
-        candidates += [str(self.root)]
+        candidates = [cell.get("worktree") for cell in job["cells"]]
+        candidates.append(job.get("execution_root"))
         errors = []
-        # Execution worktrees are disposable. Every commit the job records is a
-        # durable scoring source, extracted on demand last: recovery can move
-        # cells or finalization onto another commit than the launch commit.
+        # Prefer the recorded sources. The working checkout is usually newer.
         for commit in recorded_commits(job):
             candidates.append(lambda commit=commit: pinned_package(self.root, commit))
+        candidates.extend([job.get("source_root"), str(self.root)])
         for candidate in dict.fromkeys(x for x in candidates if x):
             try:
                 source = within(self.root, candidate() if callable(candidate) else candidate)
@@ -389,7 +394,7 @@ class LeaderboardStore:
             "checked_at": checked, "cells": [], "warnings": [],
             "readiness_status": (job.get("analysis_readiness") or {}).get("status"),
         }
-        reports, signatures = [], []
+        reports, signatures, timings = [], [], []
         missing_costs = {}
         for cell in job["cells"]:
             latest = heartbeat_cells.get(cell["id"], {})
@@ -402,11 +407,11 @@ class LeaderboardStore:
                           "tick": cell.get("controller_last_tick")}
             state = (latest.get("controller_state") or cell.get("controller_state")
                      or latest.get("state") or "unknown")
+            controller_state = state
             tick = latest.get("tick", cell.get("controller_last_tick"))
             try:
                 manifest = read_json(within(self.root, cell["run_manifest"]))
-                if (manifest.get("status") in {"completed", "failed", "stopped", "invalid", "cancelled"}
-                        or (state != "waiting_quota" and manifest.get("status") not in (None, "running"))):
+                if manifest.get("status") not in (None, "running"):
                     state = manifest["status"]
                     tick = manifest.get("final_tick", tick)
             except (OSError, ValueError, KeyError):
@@ -415,14 +420,11 @@ class LeaderboardStore:
             attention = latest.get("attention") or cell.get("controller_attention")
             if state == "running" and (tick or 0) > 0:
                 attention = None  # Completed progress supersedes historical startup attention.
-            quota_blocked = (state not in {"completed", "running"} and (
-                stop_reason in {"insufficient_quota", "quota_exhausted"}
-                or attention == "quota_wait_budget_exhausted"))
-            if explicit_attention and explicit_attention != "quota_wait_budget_exhausted":
-                state = "needs_attention"
-            elif quota_blocked:
-                state = "waiting_quota"
-            terminal = state in {"completed", "failed", "stopped", "invalid", "cancelled"}
+            state = operational_state(
+                state, controller_state=controller_state, attention=attention,
+                stop_reason=stop_reason, explicit_stop=bool(explicit_attention),
+            )
+            terminal = state in TERMINAL_STATES
             display_state = "status_stale" if stale and not terminal else state
             schedule = {}
             if state == "waiting_quota" and cell.get("events"):
@@ -468,11 +470,12 @@ class LeaderboardStore:
                     missing_costs[cell["seed"]] = muse_historical_cost(
                         report.get("usage", {}).get("attempted_token_cost") or report.get("usage", {}).get("estimated_cost"),
                         job["config"]["model"]["id"])
-                current_cost = historical_run_cost(self.root, report_path)
+                current_cost, timing = self.usage_cache.get(report_path)
                 if current_cost is not None:
                     missing_costs[cell["seed"]] = current_cost
-                reports.append(report)
                 stat = report_path.stat()
+                reports.append(report)
+                timings.append(timing)
                 signatures.append((str(report_path), stat.st_mtime_ns, stat.st_size))
             except (OSError, ValueError) as exc:
                 run["warnings"].append(f"Seed {cell['seed']}: {exc}")
@@ -501,7 +504,7 @@ class LeaderboardStore:
                         run["warnings"].append(f"Cannot verify the timing check for this run. {exc}")
                         continue
                 else:
-                    seconds = mean_decision_time(reports)
+                    seconds = mean_decision_time(reports, timings)
                 costs = [missing_costs.get(x["seed"]) if missing_costs.get(x["seed"]) is not None
                          else x.get("api_list_cost_usd") for x in r["required_replications"]]
                 rows.append({
@@ -513,7 +516,7 @@ class LeaderboardStore:
                     "lab": model_lab(r["model"]),
                     "scores": {k: v.get("score") for k, v in r["scores"].items()},
                     "formulas": {k: v.get("formula", "") for k, v in r["scores"].items()},
-                    "status": "Provisional · 1 seed" if admission else "Certified" if run.get("provenance_acceptance") else r["status"].replace("_", " ").capitalize(),
+                    "status": provisional_status(r["required_seeds"]) if admission else "Certified" if run.get("provenance_acceptance") else r["status"].replace("_", " ").capitalize(),
                     "seeds": r["required_seeds"], "note": (admission["reason"] if admission else run["provenance_acceptance"]["reason"] if run.get("provenance_acceptance") else "; ".join(r.get("certification_flags", []))),
                     "cost": sum(costs) / len(costs) if costs and all(x is not None for x in costs) else None,
                     "reasoning": r.get("mean_reasoning_tokens_per_call"),
@@ -560,6 +563,16 @@ class LeaderboardStore:
             except (OSError, ValueError, KeyError, TypeError):
                 LOG.exception("Cannot read managed job %s", path.parent.name)
                 warnings.append(f"Could not read study {path.parent.name}; it has been omitted.")
+
+        ledgers = []
+        for _, job, _ in jobs:
+            if job.get("kind") == "benchmark":
+                for cell in job.get("cells", []):
+                    try:
+                        ledgers.append(within(self.root, cell["output_dir"]) / "run-report.json")
+                    except (ValueError, KeyError):
+                        continue  # managed_run reports malformed jobs individually.
+        self.usage_cache.refresh(ledgers)
 
         def load(item):
             try:
@@ -677,7 +690,7 @@ class LeaderboardStore:
                     row["rank"] = rank
             board["runs"].sort(key=lambda run: (run["ranked"], run["model"]))
             board["active_count"] = sum(
-                any(c["state"] not in {"completed", "failed", "stopped", "invalid", "cancelled"}
+                any(c["state"] not in TERMINAL_STATES
                     for c in run["cells"]) for run in board["runs"] if not run.get("archived"))
             board["state"] = "In progress" if board["active_count"] else (
                 "Established" if board["source"] == "Canonical metrics database" else "Completed studies")

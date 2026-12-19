@@ -17,6 +17,18 @@ class WatchdogTests(unittest.TestCase):
                     "cells": [{"controller_state": "waiting_quota"}]}
         self.save()
 
+    def test_controller_and_watchdog_agree_during_backoff(self):
+        from datetime import datetime, timezone
+        from agent_world.controller_watchdog import eligible
+        from agent_world.run_controller import _schedule_or_resume, DEFAULT_POLICY
+        cell = self.job["cells"][0]
+        cell.update(id="seed-11", seed=11)
+        with patch("agent_world.run_controller._append_controller_event"):
+            _schedule_or_resume(self.job, cell, "interrupted", datetime.now(timezone.utc), DEFAULT_POLICY)
+        self.assertTrue(eligible(self.job))
+        cell["controller_attention"] = "manual_review"
+        self.assertFalse(eligible(self.job))
+
     def save(self):
         self.path.write_text(json.dumps(self.job))
 

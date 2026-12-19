@@ -30,6 +30,7 @@ from agent_world.brain_boundary import (
     normalize_conversation_mode,
 )
 from agent_world.brain_factory import (
+    ALLOWED_EFFORTS,
     BRAIN_TYPE_PROVIDERS,
     BrainSpec,
     PopulationSpec,
@@ -177,7 +178,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--specialization-mode", choices=["generalists", "specialists"], default=None)
     run_parser.add_argument(
         "--brain",
-        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"],
+        choices=["survival", *BRAIN_TYPE_PROVIDERS],
         default=None,
     )
     run_parser.add_argument(
@@ -201,7 +202,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument(
         "--reasoning-effort",
-        choices=["minimal", "low", "medium", "high", "xhigh", "max"],
+        choices=sorted(ALLOWED_EFFORTS),
         default=None,
         help=(
             "Reasoning effort for --brain openrouter/codex/claude/cursor/devin/grok/zcode/antigravity/muse. "
@@ -240,21 +241,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--no-agent-io-log", action="store_true", help="Do not log private observations/prompts.")
     run_parser.add_argument("--sequential-decisions", action="store_true", help="Disable same-tick concurrent brain calls.")
     run_parser.add_argument("--max-workers", type=int, default=None, help="Maximum same-tick brain calls. Provider-backed brains default to four workers.")
-    run_parser.add_argument("--codex-max-workers", type=int, default=None)
-    run_parser.add_argument("--claude-max-workers", type=int, default=None)
-    run_parser.add_argument("--cursor-max-workers", type=int, default=None)
-    run_parser.add_argument("--devin-max-workers", type=int, default=None)
-    run_parser.add_argument("--grok-max-workers", type=int, default=None)
-    run_parser.add_argument("--zcode-max-workers", type=int, default=None)
-    run_parser.add_argument("--antigravity-max-workers", type=int, default=None)
-    run_parser.add_argument("--muse-max-workers", type=int, default=None)
-    run_parser.add_argument("--ollama-max-workers", type=int, default=None)
-    run_parser.add_argument(
-        "--openrouter-max-workers",
-        dest="openrouter_max_workers",
-        type=int,
-        default=None,
-    )
+    for brain in BRAIN_TYPE_PROVIDERS:
+        run_parser.add_argument(f"--{brain}-max-workers", type=int, default=None)
     run_parser.add_argument(
         "--llm-max-workers",
         dest="openrouter_max_workers",
@@ -455,14 +443,14 @@ def build_parser() -> argparse.ArgumentParser:
     experiment_parser.add_argument("--seeds", type=int, nargs="+", default=[11])
     experiment_parser.add_argument(
         "--brain",
-        choices=["survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"],
+        choices=["survival", *BRAIN_TYPE_PROVIDERS],
         default="survival",
         help="Defaults to the free local scripted brain. LLM calls occur only when explicitly selected.",
     )
     experiment_parser.add_argument("--model", default=None)
     experiment_parser.add_argument(
         "--reasoning-effort",
-        choices=["minimal", "low", "medium", "high", "xhigh", "max"],
+        choices=sorted(ALLOWED_EFFORTS),
         default=None,
     )
     experiment_parser.add_argument(
@@ -636,16 +624,7 @@ def _check_resume_fingerprint(
 
 
 _PROVIDER_WORKER_ARGUMENTS = {
-    "codex_cli": "codex_max_workers",
-    "claude_cli": "claude_max_workers",
-    "cursor_cli": "cursor_max_workers",
-    "devin_cli": "devin_max_workers",
-    "grok_cli": "grok_max_workers",
-    "zcode_cli": "zcode_max_workers",
-    "antigravity_cli": "antigravity_max_workers",
-    "muse_cli": "muse_max_workers",
-    "ollama": "ollama_max_workers",
-    "openrouter": "openrouter_max_workers",
+    provider: f"{brain}_max_workers" for brain, provider in BRAIN_TYPE_PROVIDERS.items()
 }
 
 
@@ -685,15 +664,55 @@ def _setup(args: argparse.Namespace) -> None:
     print(format_setup_summary(profile, path=written_path))
 
 
+def _resolve_new_run(args: argparse.Namespace) -> tuple[WorldConfig, PopulationSpec]:
+    """Resolve the same world and population for managed preflight and execution."""
+    _apply_benchmark_protocol(args)
+    args.ticks = args.ticks if args.ticks is not None else 25
+    preset = RUN_PRESETS[getattr(args, "preset", None) or DEFAULT_RUN_PRESET]
+    world = {name: getattr(args, name) for name in WorldConfig.__dataclass_fields__
+             if getattr(args, name, None) is not None}
+    overrides = json.loads(args.world_config_json) if getattr(args, "world_config_json", None) else {}
+    if not isinstance(overrides, dict):
+        raise ValueError("World config overrides must be an object")
+    if overrides and getattr(args, "benchmark_protocol", None):
+        raise ValueError("World config overrides are experiment-only")
+    if "seed" in overrides and args.seed is not None and overrides["seed"] != args.seed:
+        raise ValueError("World config seed conflicts with --seed")
+    try:
+        config = WorldConfig(**(preset | world | overrides))
+    except TypeError as exc:
+        raise ValueError(f"Invalid world overrides: {exc}") from exc
+    args.seed = config.seed
+    args.decision_mode = getattr(args, "decision_mode", None) or "raw"
+    turns = getattr(args, "session_max_turns", None)
+    shared = dict(
+        reasoning_effort=args.reasoning_effort,
+        max_workers=args.max_workers,
+        connector_profile=getattr(args, "connector_profile", None) or "connector-v1",
+        conversation_mode=getattr(args, "conversation_mode", None) or "fresh-conversation",
+        session_max_turns=10 if turns is None else turns,
+    )
+    if getattr(args, "population", None):
+        if args.brain is not None or args.model is not None:
+            raise ValueError("Use either --population or --brain/--model, not both.")
+        population = PopulationSpec.parse_many(args.population, **shared)
+        if args.agents is not None and args.agents != population.total_agents:
+            raise ValueError(f"--agents={args.agents} conflicts with population total {population.total_agents}")
+        args.agents = population.total_agents
+    else:
+        args.brain = args.brain or "survival"
+        args.agents = args.agents if args.agents is not None else 5
+        population = PopulationSpec.uniform(args.agents, BrainSpec.resolve(args.brain, model=args.model, **shared))
+    return config, population
+
+
 def _run(args: argparse.Namespace) -> None:
     load_dotenv()
     resume_checkpoint = getattr(args, "resume_checkpoint", None)
     resumed = resume_checkpoint is not None
-    if not resumed:
-        _apply_benchmark_protocol(args)
-        if getattr(args, "benchmark_protocol", None):
-            from agent_world.recipe_execution import verify_recipe_execution
-            verify_recipe_execution(args.benchmark_protocol)
+    if not resumed and getattr(args, "benchmark_protocol", None):
+        from agent_world.recipe_execution import verify_recipe_execution
+        verify_recipe_execution(args.benchmark_protocol)
     checkpoint_extra: dict[str, Any] = {}
     population_spec: PopulationSpec | None = None
     if resumed:
@@ -841,70 +860,7 @@ def _run(args: argparse.Namespace) -> None:
             raise ValueError("A checkpoint must be resumed with its original action feedback mode.")
         args.action_feedback_mode = saved_feedback_mode
     else:
-        args.ticks = args.ticks if args.ticks is not None else 25
-        args.seed = args.seed if args.seed is not None else 1
-        preset_name = getattr(args, "preset", None) or DEFAULT_RUN_PRESET
-        preset = RUN_PRESETS[preset_name]
-        args.objective_mode = getattr(args, "objective_mode", None) or preset["objective_mode"]
-        args.economy_mode = getattr(args, "economy_mode", None) or preset["economy_mode"]
-        args.geography_mode = getattr(args, "geography_mode", None) or preset["geography_mode"]
-        args.specialization_mode = getattr(args, "specialization_mode", None) or preset["specialization_mode"]
-        args.world_variant = getattr(args, "world_variant", None) or preset.get("world_variant", "classic")
-        args.decision_mode = getattr(args, "decision_mode", None) or "raw"
-        args.connector_profile = getattr(args, "connector_profile", None) or "connector-v1"
-        args.conversation_mode = getattr(args, "conversation_mode", None) or "fresh-conversation"
-        args.session_max_turns = getattr(args, "session_max_turns", None) or 10
-        if args.session_max_turns < 1:
-            raise ValueError("--session-max-turns must be at least 1")
-        if getattr(args, "population", None):
-            if args.brain is not None or args.model is not None:
-                raise ValueError("Use either --population or --brain/--model, not both.")
-            population_spec = PopulationSpec.parse_many(
-                args.population,
-                reasoning_effort=args.reasoning_effort,
-                max_workers=args.max_workers,
-                connector_profile=args.connector_profile,
-                conversation_mode=args.conversation_mode,
-                session_max_turns=args.session_max_turns,
-            )
-            if args.agents is not None and args.agents != population_spec.total_agents:
-                raise ValueError(
-                    f"--agents={args.agents} conflicts with population total {population_spec.total_agents}"
-                )
-            args.agents = population_spec.total_agents
-        else:
-            args.brain = args.brain or "survival"
-            args.agents = args.agents if args.agents is not None else 5
-        config = WorldConfig(
-            width=args.width if args.width is not None else 16,
-            height=args.height if args.height is not None else 16,
-            seed=args.seed,
-            objective_mode=getattr(args, "objective_mode", "neutral"),
-            economy_mode=getattr(args, "economy_mode", "baseline"),
-            geography_mode=getattr(args, "geography_mode", "shared_oasis"),
-            specialization_mode=getattr(args, "specialization_mode", "generalists"),
-            action_feedback_mode=getattr(args, "action_feedback_mode", None) or "baseline",
-            transfer_kind_mode=getattr(args, "transfer_kind_mode", None) or "self_declared",
-            communication_action_cost=getattr(args, "communication_action_cost", None),
-            town_ledger_action_cost=getattr(args, "town_ledger_action_cost", None) if getattr(args, "town_ledger_action_cost", None) is not None else 1,
-            town_ledger_prompt_mode=getattr(args, "town_ledger_prompt_mode", None) or "baseline",
-            town_ledger_seed_mode=getattr(args, "town_ledger_seed_mode", None) or "none",
-            town_ledger_output_mode=getattr(args, "town_ledger_output_mode", None) or "action",
-            world_variant=getattr(args, "world_variant", None) or "classic",
-        )
-        if getattr(args, "recipe", None):
-            recipe_world = {
-                name: getattr(args, name) for name in WorldConfig.__dataclass_fields__
-                if name in get_recipe(args.recipe).defaults()
-            }
-            config = WorldConfig(**(asdict(config) | recipe_world))
-        if getattr(args, "world_config_json", None):
-            if getattr(args, "benchmark_protocol", None):
-                raise ValueError("World config overrides are experiment-only")
-            overrides = json.loads(args.world_config_json)
-            if not isinstance(overrides, dict):
-                raise ValueError("World config overrides must be an object")
-            config = WorldConfig(**(asdict(config) | overrides))
+        config, population_spec = _resolve_new_run(args)
         names = [f"Agent {index + 1}" for index in range(args.agents)]
         engine = WorldEngine.create(config=config, agent_names=names)
 
@@ -1436,7 +1392,7 @@ def _apply_benchmark_protocol(args: argparse.Namespace) -> None:
         raise ValueError(
             f"{recipe.id} uses one uniform model cohort; omit --population."
         )
-    if args.brain not in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}:
+    if args.brain not in BRAIN_TYPE_PROVIDERS:
         raise ValueError(
             f"{recipe.id} requires an explicit model-backed --brain."
         )

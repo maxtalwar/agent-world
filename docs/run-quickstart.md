@@ -196,6 +196,11 @@ Advanced experiment fields are `width`, `height`, `objective_mode`,
 `codex_action_max_items`. A benchmark config should normally omit `world`
 entirely because its protocol rejects incompatible overrides.
 
+Experiments can pass additional `WorldConfig` fields in `world.overrides`.
+Declare seeds in the top-level `seeds` array. A redundant override is accepted
+only when it matches the sole seed. Managed preflight checks the merged world
+and population before creating a job.
+
 ### `runtime`
 
 - `ticks` is the total target tick, including after resume.
@@ -219,7 +224,8 @@ entirely because its protocol rejects incompatible overrides.
   bypasses the normal worker pool; standardized benchmark configs still reject
   this separate debug mode.
 - `progress` controls per-tick log lines. Managed launches enable it by default
-  so the detached log remains useful.
+  so the detached log remains useful. Set it to `false` to disable per-tick lines
+  on both launch and resume. Controller milestones still run.
 
 ### `harness`
 

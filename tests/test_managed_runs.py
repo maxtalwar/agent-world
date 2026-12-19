@@ -15,9 +15,9 @@ from agent_world.managed_runs import (
     _write_launcher,
     _launch_job_controller,
     cell_status,
+    job_status,
     load_run_config,
     _health_gate_status,
-    supervise_startup_gate,
 )
 
 
@@ -66,7 +66,7 @@ class ResumeQuotaTests(unittest.TestCase):
     def test_resume_keeps_benchmark_default_and_explicit_wait(self):
         for kind, runtime, expected in [
             ("benchmark", {}, "12.0"),
-            ("experiment", {"quota_wait_hours": 3.5}, "3.5"),
+            ("experiment", {"quota_wait_hours": 3.5, "progress": False}, "3.5"),
             ("benchmark", {"quota_wait_hours": 0}, "0"),
             ("experiment", {}, "0.0"),
         ]:
@@ -77,6 +77,7 @@ class ResumeQuotaTests(unittest.TestCase):
                         "target_ticks": 50, "cohort_id": "fixture", "log": temp + "/run.log"}
                 script = _write_launcher(job, cell, resume=True).read_text()
                 self.assertIn("--quota-wait-hours " + expected, script)
+                self.assertEqual("--progress" in script, runtime.get("progress", True))
 
 class ManagedRunConfigTests(unittest.TestCase):
     def setUp(self):
@@ -100,6 +101,18 @@ class ManagedRunConfigTests(unittest.TestCase):
         value.pop("seeds")
         value["model"]["id"] = "claude-sonnet-5"
         self.assertEqual(self._load(value)["seeds"], [11, 41])
+
+    def test_dry_run_validates_the_effective_world_and_seed(self):
+        for world in ({"overrides": {"seed": 73}}, {"width": 0},
+                      {"town_ledger_seed_mode": "demo", "town_ledger_output_mode": "disabled"},
+                      {"width": 14, "overrides": {"width": 12}}):
+            with self.subTest(world=world), self.assertRaises(ValueError):
+                self._load({**_config(), "world": world, "seeds": [11, 41]})
+        config = self._load({**_config(), "world": {"overrides": {"seed": 11}},
+                             "runtime": {"progress": False}})
+        command = build_cell_command(config, 11, Path("unused"))
+        self.assertNotIn("--world-config-json", command)
+        self.assertNotIn("--progress", command)
 
     def test_experiment_defaults_to_seed_11(self) -> None:
         value = _config()
@@ -179,6 +192,15 @@ class ManagedRunConfigTests(unittest.TestCase):
         value["source"] = {"commit": "abc123"}
         value["model"]["reasoning_effort"] = "medium"
         self.assertEqual(self._load(value)["protocol"], "participant-v6")
+
+    def test_cli_shows_restart_schedule_without_changing_process_evidence(self):
+        cell = {"id": "seed-11", "seed": 11, "state": "interrupted", "stop_reason": None,
+                "controller_state": "restart_scheduled", "controller_attention": None}
+        job = {"run_id": "test", "kind": "experiment", "launch_commit": "abc", "cells": [{}]}
+        with patch("agent_world.managed_runs.load_job", return_value=job), patch(
+            "agent_world.managed_runs.cell_status", return_value=dict(cell)
+        ):
+            self.assertEqual(job_status("test")["cells"][0]["state"], "restart_scheduled")
 
     def test_command_maps_structured_blocks(self) -> None:
         command = build_cell_command(self._load(_config()), 11, Path("/tmp/out"))
@@ -314,7 +336,7 @@ class ManagedRunStatusTests(unittest.TestCase):
             )
             self.assertEqual(_health_gate_status({"events": str(events)}), "passed")
 
-    @patch("agent_world.managed_runs._launch_cell")
+    @patch("agent_world.run_controller._launch_deferred_cell")
     def test_passed_gate_releases_deferred_cell(self, launch_cell) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             root = Path(temp_dir)
@@ -323,21 +345,15 @@ class ManagedRunStatusTests(unittest.TestCase):
                 json.dumps({"type": "run_health_check", "data": {"status": "passed"}}) + "\n",
                 encoding="utf-8",
             )
-            job_path = root / "job.json"
-            job_path.write_text(
-                json.dumps({
-                    "startup_gate": {"status": "pending"},
-                    "cells": [
-                        {"id": "seed-11", "events": str(events)},
-                        {"id": "seed-41", "output_dir": str(root / "seed-41")},
-                    ],
-                }),
-                encoding="utf-8",
-            )
-            supervise_startup_gate(job_path, poll_seconds=0)
-            launch_cell.assert_called_once()
-            saved = json.loads(job_path.read_text(encoding="utf-8"))
-            self.assertEqual(saved["startup_gate"]["status"], "passed")
+            from agent_world.run_controller import _reconcile_gate
+            job = {"startup_gate": {"status": "pending"}, "cells": [
+                {"id": "seed-11", "events": str(events)}, {"id": "seed-41", "seed": 41},
+            ]}
+            with patch("agent_world.run_controller._append_controller_event"):
+                _reconcile_gate(job)
+                _reconcile_gate(job)
+            launch_cell.assert_called_once_with(job, job["cells"][1])
+            self.assertEqual(job["startup_gate"]["status"], "passed")
 
     @patch("agent_world.managed_runs._tmux_active", return_value=False)
     def test_checkpoint_without_supervisor_is_interrupted(self, _active) -> None:

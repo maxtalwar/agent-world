@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
-from agent_world.io import atomic_write_json, atomic_write_text
+from agent_world.io import atomic_write_json, atomic_write_text, read_jsonl_records
 from agent_world.benchmarks import build_benchmark_results
 from agent_world.metrics import (
     event_matches_failure,
@@ -51,6 +51,20 @@ MILESTONE_EVENT_TYPES = (
 )
 
 
+def unique_attempts(records):
+    # Partial-tick calls cost money even when their decisions were not committed.
+    seen_records: set[str] = set()
+    unique = []
+    for row in records:
+        identity = row.get("record_id")
+        if identity and identity in seen_records:
+            continue
+        if identity:
+            seen_records.add(identity)
+        unique.append(row)
+    return unique
+
+
 def build_report(
     events: list[dict[str, Any]],
     snapshot: dict[str, Any],
@@ -60,18 +74,7 @@ def build_report(
     plan_usage: dict[str, Any] | None = None,
     gift_classifications: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    attempted_records = usage_records or []
-    # Partial-tick calls cost money even when their decisions were not committed.
-    seen_records: set[str] = set()
-    unique_attempts = []
-    for row in attempted_records:
-        identity = row.get("record_id")
-        if identity and identity in seen_records:
-            continue
-        if identity:
-            seen_records.add(identity)
-        unique_attempts.append(row)
-    attempted_records = unique_attempts
+    attempted_records = unique_attempts(usage_records or [])
     usage_records = [row for row in attempted_records if row.get("committed", True)]
     sim_events = [event for event in events if event["type"] not in AGENT_IO_EVENT_TYPES]
     action_counts = Counter(event["type"] for event in sim_events)
@@ -1720,7 +1723,6 @@ def write_report(
     provider_events_path = out_stem.with_name(out_stem.name + "-provider-events.jsonl")
     if provider_events_path.is_file():
         admitted = set()
-        from agent_world.io import read_jsonl_records
         for row in read_jsonl_records(provider_events_path):
             if row.get("event_type") == "request_started":
                 admitted.add(row["attempt_id"])
@@ -1775,7 +1777,6 @@ def _load_gift_classifications(
 
 
 def load_run_files(stem: Path) -> tuple[list[dict[str, Any]], dict[str, Any], list[dict[str, Any]]]:
-    from agent_world.io import read_jsonl_records
     events_path = stem.with_name(stem.name + ".jsonl")
     snapshot = json.loads(stem.with_name(stem.name + "-snapshot.json").read_text(encoding="utf-8"))
     commit_path = stem.with_name(stem.name + "-checkpoint.commit.json")
@@ -1797,13 +1798,24 @@ def load_run_files(stem: Path) -> tuple[list[dict[str, Any]], dict[str, Any], li
     else:
         events = read_jsonl_records(events_path)
     usage_path = stem.with_name(stem.name + "-usage.jsonl")
-    usage_records = [_normalize_loaded_usage_record(row) for row in read_jsonl_records(usage_path)]
-    for partial in sorted(stem.parent.glob(stem.name + "-usage-partial-tick-*.jsonl")):
-        for record in read_jsonl_records(partial):
-            row = _normalize_loaded_usage_record(record)
-            row["committed"] = False
-            usage_records.append(row)
-    return events, snapshot, usage_records
+    return events, snapshot, load_usage_attempts(usage_path, partial_usage_paths(usage_path))
+
+
+def partial_usage_paths(usage_path: Path) -> list[Path]:
+    return sorted(usage_path.parent.glob(usage_path.stem + "-partial-tick-*.jsonl"))
+
+
+def load_usage_attempts(usage_path: Path, partials=(), *, strict=False, deduplicate=True):
+    """Read the committed ledger first so a replayed ID retains its committed status."""
+    def records(path):
+        if strict:
+            return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines() if line.strip()]
+        return read_jsonl_records(path)
+
+    rows = [_normalize_loaded_usage_record(row) for row in records(usage_path)]
+    for partial in partials:
+        rows.extend(dict(_normalize_loaded_usage_record(row), committed=False) for row in records(partial))
+    return unique_attempts(rows) if deduplicate else rows
 
 
 def _normalize_loaded_usage_record(record: dict[str, Any]) -> dict[str, Any]:

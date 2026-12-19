@@ -22,6 +22,19 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — Retrying a frozen tick changed the measured cost of a decision
+
+**The database missed 79 provider attempts in six published results even though
+the run reports retained them.** The builder read only the main usage ledger.
+Nine partial-tick files listed in [the catalog](../data/run-sources.json) for
+included trials accounted for the gap. In `web-claude-haiku-4-5-20251001-cdc35c0408ed`,
+26 attempts across seeds 11 and 41 raised the v8.1 mean from 37.68 to 38.87
+seconds per decision and the list-price estimate from $11.28 to $11.54 per
+world. These attempts consumed time without advancing the world. Count them
+once for cost and retry time, exclude idle waits, and keep them out of accepted
+decisions. Rebuilding against the same reports changed no scores or ranks.
+V9 still measures speed with a separate sequential replay.
+
 ## 2026-12-15 — The scripted demo mistook exhaustion for a reason to keep working
 
 **In the five-agent README example, 151 of 154 invalid actions came from

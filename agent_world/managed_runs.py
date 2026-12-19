@@ -12,8 +12,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
-import time
 from typing import Any
 
 from agent_world.benchmarks import (
@@ -23,7 +21,9 @@ from agent_world.benchmarks import (
 from agent_world.protocols import RECIPES, get_recipe, recipe_from_dict
 from agent_world.jsonl_tail import tail_for
 from agent_world.benchmark_defaults import benchmark_seeds
+from agent_world.brain_factory import ALLOWED_EFFORTS, BRAIN_TYPE_PROVIDERS
 from agent_world.io import atomic_write_json
+from agent_world.run_state import operational_state
 
 
 CONFIG_SCHEMA_VERSION = 1
@@ -57,16 +57,8 @@ _HARNESS_OPTIONS = {
     "startup_health_check_tick", "startup_health_max_failure_rate",
     "no_agent_io_log", "claude_thinking_budget_tokens",
 }
-_PROVIDER_WORKER_FLAGS = {
-    "openrouter": "openrouter-max-workers", "codex": "codex-max-workers",
-    "claude": "claude-max-workers", "cursor": "cursor-max-workers",
-    "devin": "devin-max-workers", "grok": "grok-max-workers",
-    "zcode": "zcode-max-workers",
-    "antigravity": "antigravity-max-workers", "muse": "muse-max-workers",
-    "ollama": "ollama-max-workers",
-}
-_MODEL_BACKED_BRAINS = set(_PROVIDER_WORKER_FLAGS)
-_REASONING_EFFORTS = {"minimal", "low", "medium", "high", "xhigh", "max"}
+# Installed dashboard releases import this name when querying a new checkout.
+_MODEL_BACKED_BRAINS = frozenset(BRAIN_TYPE_PROVIDERS)
 
 
 def utc_now() -> str:
@@ -133,10 +125,10 @@ def load_run_config(path: Path) -> dict[str, Any]:
     if population is None:
         if model["brain"] not in _MODEL_BACKED_BRAINS:
             raise ValueError(
-                "model.brain must be openrouter, codex, claude, cursor, devin, grok, zcode, antigravity, or muse"
+                "model.brain must be one of " + ", ".join(BRAIN_TYPE_PROVIDERS)
             )
         effort = model.get("reasoning_effort")
-        if effort is not None and effort not in _REASONING_EFFORTS:
+        if effort is not None and effort not in ALLOWED_EFFORTS:
             raise ValueError(f"Unsupported model.reasoning_effort: {effort!r}")
 
     benchmark_recipe = get_recipe(value.get("protocol")) if kind == "benchmark" else None
@@ -194,6 +186,8 @@ def load_run_config(path: Path) -> dict[str, Any]:
     if kind == "experiment" and not str(value.get("question") or "").strip():
         raise ValueError("Experiment configs require a concrete question")
 
+    if "progress" in runtime and not isinstance(runtime["progress"], bool):
+        raise ValueError("runtime.progress must be a boolean")
     for key in ("ticks", "agents", "max_workers"):
         if key in runtime and (not isinstance(runtime[key], int) or isinstance(runtime[key], bool) or runtime[key] < 1):
             raise ValueError(f"runtime.{key} must be a positive integer")
@@ -213,49 +207,35 @@ def load_run_config(path: Path) -> dict[str, Any]:
     workers = runtime.get("provider_max_workers")
     if workers is not None:
         workers = _require_mapping(workers, "runtime.provider_max_workers")
-        _reject_unknown(workers, set(_PROVIDER_WORKER_FLAGS), "provider worker")
+        _reject_unknown(workers, set(BRAIN_TYPE_PROVIDERS), "provider worker")
         if any(not isinstance(count, int) or isinstance(count, bool) or count < 1 for count in workers.values()):
             raise ValueError("Every provider worker limit must be a positive integer")
     from agent_world.request_context import validate_limits
     validate_limits({key: runtime[name] for name, key in (
         ("max_run_calls", "calls"), ("max_run_tokens", "tokens"), ("max_run_cost_usd", "cost_usd")
     ) if name in runtime})
-    from agent_world.brain_factory import BrainSpec, PopulationSpec
-    from agent_world.models import WorldConfig
-    from agent_world.cli import build_parser
-    selected_recipe = value.get("protocol") or value.get("recipe")
-    defaults = get_recipe(selected_recipe).defaults() if selected_recipe else {}
-    shared = {
-        "reasoning_effort": model.get("reasoning_effort"),
-        "max_workers": runtime.get("max_workers"),
-        "connector_profile": harness.get("connector_profile", defaults.get("connector_profile", "connector-v1")),
-        "conversation_mode": harness.get("conversation_mode", "fresh-conversation"),
-        "session_max_turns": harness.get("session_max_turns", 10),
-    }
-    if population:
-        resolved = PopulationSpec.parse_many(population, **shared)
-        if runtime.get("agents") is not None and runtime["agents"] != resolved.total_agents:
-            raise ValueError("runtime.agents conflicts with model.population")
-    else:
-        spec = BrainSpec.resolve(model["brain"], model=model["id"], **shared)
-        model["reasoning_effort"] = spec.reasoning_effort
-    overrides = world.get("overrides") or {}
+    from agent_world.cli import build_parser, _resolve_new_run
+    overrides = world.get("overrides", {})
     if not isinstance(overrides, dict):
         raise ValueError("world.overrides must be an object")
-    if kind == "benchmark" and overrides:
-        raise ValueError("world.overrides is experiment-only")
-    try:
-        WorldConfig(**overrides)
-    except TypeError as exc:
-        raise ValueError(f"Invalid world overrides: {exc}") from exc
+    if "seed" in overrides:
+        seed = overrides.pop("seed")
+        if type(seed) is not int or seeds != [seed]:
+            raise ValueError("world.overrides.seed conflicts with seeds")
+    for key in sorted(overrides.keys() & world.keys()):
+        if overrides[key] != world[key]:
+            raise ValueError(f"world.overrides.{key} conflicts with world.{key}")
     import contextlib
     import io
     with contextlib.redirect_stderr(io.StringIO()):
         try:
             arguments = build_cell_command(value, seeds[0], Path("/dry-run"))[3:]
-            build_parser().parse_args(arguments)
+            args = build_parser().parse_args(arguments)
         except SystemExit as exc:
             raise ValueError("Run configuration contains invalid CLI option values") from exc
+    _, resolved = _resolve_new_run(args)
+    if not population:
+        model["reasoning_effort"] = resolved.groups[0].brain.reasoning_effort
     return value
 
 
@@ -291,13 +271,13 @@ def build_cell_command(config: dict[str, Any], seed: int, output: Path) -> list[
             if name in block:
                 _append_option(command, name, block[name])
     for provider, count in (config.get("runtime", {}).get("provider_max_workers") or {}).items():
-        command.extend([f"--{_PROVIDER_WORKER_FLAGS[provider]}", str(count)])
+        command.extend([f"--{provider}-max-workers", str(count)])
     if (config.get("world") or {}).get("overrides"):
         command.extend(["--world-config-json", json.dumps(config["world"]["overrides"], separators=(",", ":"))])
     command.extend(
         ["--out", str(output / "run.jsonl"), "--snapshot", str(output / "run-snapshot.json")]
     )
-    if "--progress" not in command:
+    if "progress" not in (config.get("runtime") or {}):
         command.append("--progress")
     return command
 
@@ -415,11 +395,13 @@ def _write_launcher(job: dict[str, Any], cell: dict[str, Any], *, resume: bool) 
     path = job_dir / f"launch-{cell['id']}{suffix}.sh"
     inner = (
         ["python3", "-m", "agent_world.cli", "run", "--resume-checkpoint", cell["checkpoint"],
-         "--ticks", str(cell["target_ticks"]), "--progress"]
+         "--ticks", str(cell["target_ticks"])]
         if resume else cell["command"]
     )
     if resume:
         config = job["config"]
+        if (config.get("runtime") or {}).get("progress", True):
+            inner.append("--progress")
         quota_wait_hours = (config.get("runtime") or {}).get("quota_wait_hours")
         if quota_wait_hours is None:
             quota_wait_hours = (
@@ -502,30 +484,6 @@ def _health_gate_status(cell: dict[str, Any]) -> str | None:
         return None
     status = (rows[-1].get("data") or {}).get("status")
     return status if status in {"passed", "failed"} else None
-
-
-def _launch_gate_supervisor(job: dict[str, Any]) -> None:
-    first = job["cells"][0]
-    _prepare_cell(job, first)
-    session = _session_name(job["run_id"], "startup-gate", 0)
-    script = Path(job["job_dir"]) / "supervise-startup-gate.sh"
-    script.write_text(
-        "#!/usr/bin/env bash\nset -uo pipefail\n"
-        f"export PATH={shlex.quote(os.environ.get('PATH', os.defpath))}\n"
-        f"cd {shlex.quote(job['source_root'])}\n"
-        f"exec python3 -m agent_world.managed_runs supervise "
-        f"{shlex.quote(str(Path(job['job_dir']) / 'job.json'))} "
-        f">> {shlex.quote(str(Path(job['job_dir']) / 'supervisor.log'))} 2>&1\n",
-        encoding="utf-8",
-    )
-    script.chmod(0o700)
-    subprocess.run(
-        ["tmux", "new-session", "-d", "-s", session, "-c", job["source_root"], str(script)],
-        check=True,
-    )
-    if not _tmux_active(session):
-        raise RuntimeError(f"Startup-gate supervisor failed to remain active: {session}")
-    job["startup_gate"]["supervisor_session"] = session
 
 
 def _launch_job_controller(job: dict[str, Any]) -> None:
@@ -611,41 +569,6 @@ def _launch_job_controller(job: dict[str, Any]) -> None:
             f"Job controller failed to remain active: {session}; "
             f"inspect {job_dir / 'controller.log'}"
         )
-
-
-def supervise_startup_gate(job_path: Path, *, poll_seconds: float = 5.0) -> None:
-    while True:
-        job = json.loads(job_path.read_text(encoding="utf-8"))
-        first = job["cells"][0]
-        gate = _health_gate_status(first)
-        if gate == "passed":
-            job["startup_gate"].update({"status": "passed", "passed_at_utc": utc_now()})
-            atomic_write_json(job_path, job)
-            for cell in job["cells"][1:]:
-                try:
-                    Path(cell["output_dir"]).mkdir(parents=True, exist_ok=False)
-                    _launch_cell(job, cell)
-                except Exception as exc:
-                    cell["launch_error"] = str(exc)
-                    atomic_write_json(job_path, job)
-                    raise
-                else:
-                    atomic_write_json(job_path, job)
-            return
-        if gate == "failed":
-            job["startup_gate"].update(
-                {"status": "failed", "failed_at_utc": utc_now(), "reason": "startup_health_check_failed"}
-            )
-            atomic_write_json(job_path, job)
-            return
-        first_status = cell_status(first)
-        if not first_status["supervisor_active"] and first_status["state"] not in {"running", "not_started"}:
-            job["startup_gate"].update(
-                {"status": "blocked", "failed_at_utc": utc_now(), "reason": first_status["state"]}
-            )
-            atomic_write_json(job_path, job)
-            return
-        time.sleep(poll_seconds)
 
 
 def launch_config(path: Path, *, run_id: str | None = None, dry_run: bool = False) -> dict[str, Any]:
@@ -756,6 +679,12 @@ def job_status(run_id: str, root: Path | None = None) -> dict[str, Any]:
     controller = dict(job.get("controller") or {})
     if controller.get("session"):
         controller["supervisor_active"] = _tmux_active(controller["session"])
+    for cell in cells:
+        cell["state"] = operational_state(
+            cell["state"], controller_state=cell["controller_state"], attention=cell["controller_attention"],
+            stop_reason=cell["stop_reason"], explicit_stop=controller.get("status") == "needs_attention"
+            and cell["controller_state"] == "needs_attention",
+        )
     heartbeat = _read_json(controller.get("heartbeat", "")) if controller else None
     if heartbeat:
         controller["heartbeat_state"] = heartbeat
@@ -872,15 +801,3 @@ def format_status(status: dict[str, Any]) -> str:
         line += f"; log={cell['log']}"
         lines.append(line)
     return "\n".join(lines)
-
-
-def main(argv: list[str] | None = None) -> None:
-    arguments = list(sys.argv[1:] if argv is None else argv)
-    if len(arguments) == 2 and arguments[0] == "supervise":
-        supervise_startup_gate(Path(arguments[1]))
-        return
-    raise SystemExit("Usage: python3 -m agent_world.managed_runs supervise JOB.json")
-
-
-if __name__ == "__main__":
-    main()

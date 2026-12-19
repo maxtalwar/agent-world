@@ -38,9 +38,6 @@ from agent_world.world import WorldEngine
 
 ALLOWED_EFFORTS = frozenset({"minimal", "low", "medium", "high", "xhigh", "max"})
 DEFAULT_MODEL_MAX_WORKERS = 4
-SUPPORTED_BRAIN_TYPES = frozenset(
-    {"survival", "openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
-)
 BRAIN_TYPE_PROVIDERS: dict[str, str] = {
     "openrouter": "openrouter",
     "codex": "codex_cli",
@@ -53,6 +50,7 @@ BRAIN_TYPE_PROVIDERS: dict[str, str] = {
     "muse": "muse_cli",
     "ollama": "ollama",
 }
+SUPPORTED_BRAIN_TYPES = frozenset({"survival", *BRAIN_TYPE_PROVIDERS})
 
 
 @dataclass(frozen=True)
@@ -82,9 +80,7 @@ class BrainSpec:
         connector_profile = normalize_connector_profile(connector_profile)
         conversation_mode = normalize_conversation_mode(conversation_mode)
         if brain_type not in SUPPORTED_BRAIN_TYPES:
-            raise ValueError(
-                "brain type must be survival, openrouter, codex, claude, cursor, devin, grok, zcode, antigravity, muse, or ollama"
-            )
+            raise ValueError("brain type must be one of " + ", ".join(sorted(SUPPORTED_BRAIN_TYPES)))
         if max_workers is not None and (type(max_workers) is not int or max_workers < 1):
             raise ValueError("max_workers must be at least 1")
         if reasoning_effort is not None and reasoning_effort not in ALLOWED_EFFORTS:
@@ -143,18 +139,7 @@ class BrainSpec:
                 session_max_turns=session_max_turns,
             )
         model_env, model_default, effort_env, effort_default = defaults[brain_type]
-        worker_env = {
-            "openrouter": "OPENROUTER_MAX_PARALLEL_AGENTS",
-            "codex": "CODEX_MAX_PARALLEL_AGENTS",
-            "claude": "CLAUDE_MAX_PARALLEL_AGENTS",
-            "cursor": "CURSOR_MAX_PARALLEL_AGENTS",
-            "devin": "DEVIN_MAX_PARALLEL_AGENTS",
-            "grok": "GROK_MAX_PARALLEL_AGENTS",
-            "zcode": "ZCODE_MAX_PARALLEL_AGENTS",
-            "antigravity": "ANTIGRAVITY_MAX_PARALLEL_AGENTS",
-            "muse": "MUSE_MAX_PARALLEL_AGENTS",
-            "ollama": "OLLAMA_MAX_PARALLEL_AGENTS",
-        }[brain_type]
+        worker_env = f"{brain_type.upper()}_MAX_PARALLEL_AGENTS"
         workers = max_workers if max_workers is not None else int(
             os.environ.get(worker_env, str(DEFAULT_MODEL_MAX_WORKERS))
         )
@@ -177,7 +162,7 @@ class BrainSpec:
 
     @property
     def model_backed(self) -> bool:
-        return self.type in {"openrouter", "codex", "claude", "cursor", "devin", "grok", "zcode", "antigravity", "muse", "ollama"}
+        return self.type in BRAIN_TYPE_PROVIDERS
 
     @property
     def provider(self) -> str | None:

@@ -18,7 +18,7 @@ target = root / ".local/leaderboard-app"
 package = root / "agent_world"
 target.mkdir(parents=True, exist_ok=True)
 for pattern in ("leaderboard*.py", "astra_pricing.py", "gemini_pricing.py", "muse_pricing.py",
-                "benchmark_defaults.py", "benchmark_acceptance.py", "capability_reanalysis.py", "world_viewer.py"):
+                "benchmark_defaults.py", "benchmark_acceptance.py", "run_state.py", "capability_reanalysis.py", "world_viewer.py"):
     for module in package.glob(pattern):
         shutil.copy2(module, target)
 shutil.copy2(root / "scripts/serve-leaderboard", target / "serve-leaderboard")

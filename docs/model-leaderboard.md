@@ -13,7 +13,7 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 | Sonnet 5.5 | 5.9 | 80.2 | 105.0 | $8.81 | 2.17s |
 | Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.72 | 5.36s |
 | Qwen 4 35B-A3B | 0.1 | 83.7 | 96.3 | $0.32 | 4.32s |
-| GPT-6 Luna | 0.0 | 51.3 | 41.7 | $0.28 | 5.20s |
+| GPT-6 Luna | 0.0 | 51.3 | 41.7 | $0.29 | 5.20s |
 
 † Provisional: owner-approved two-seed result (seeds 11 and 41); seed 73 not run.
 
@@ -22,6 +22,8 @@ Claude costs price prompt-cache writes at Anthropic's 1-hour rate (2x input), be
 Time per decision comes from a sequential timing check: 30 prompts recorded during each model's own benchmark, replayed one at a time with nothing else running, so it does not depend on how many calls the benchmark ran at once.
 
 ## participant-v8-revised
+
+Costs here and in v9 include unique attempts from interrupted ticks. Here, time per decision includes those retries and excludes idle quota waits. V9 uses the separate timing check described above.
 
 Capability rescoring: Final original-population health minus 10% of health lost during the last winter per original agent; minimum zero. Original trial identity retained (endpoint-winter-damage-v1).
 
@@ -32,14 +34,14 @@ Claude costs price prompt-cache writes at Anthropic's 1-hour rate (2x input), be
 | Opus 5.5 | 89.9 | 95.8 | 185.2 | $23.94 | 7.42s |
 | Fable 5.1 | 85.0 | 94.1 | 200.0 | $69.48 | 12.61s |
 | GPT-6.1 Sol | 81.5 | 96.6 | 221.3 | $9.96 | 11.06s |
-| GPT-6 Astra | 80.1 | 96.7 | 244.7 | $43.27 | 10.98s |
-| Gemini 3.8 Flash | 57.6 | 96.9 | 151.8 | $15.52 | 21.49s |
-| Fable 5 | 56.3 | 91.2 | 188.5 | $95.64 | 20.89s |
+| GPT-6 Astra | 80.1 | 96.7 | 244.7 | $43.27 | 11.02s |
+| Gemini 3.8 Flash | 57.6 | 96.9 | 151.8 | $15.55 | 21.53s |
+| Fable 5 | 56.3 | 91.2 | 188.5 | $96.96 | 21.27s |
 | GPT-6.1 Terra | 50.1 | 94.8 | 164.2 | $3.64 | 7.28s |
 | Grok 4.6 | 33.0 | 92.6 | 216.3 | $27.21 | 95.24s |
 | Sonnet 5.5 | 31.4 | 82.2 | 137.2 | $8.24 | 4.69s |
 | Haiku 5.5 | 30.4 | 87.6 | 155.8 | $0.69 | 6.41s |
-| Sonnet 5 | 29.0 | 86.2 | 177.2 | $15.94 | 20.85s |
+| Sonnet 5 | 29.0 | 86.2 | 177.2 | $15.94 | 21.07s |
 | Opus 4.6 | 28.1 | 89.3 | 153.6 | $55.50 | 29.90s |
 | Opus 5 | 22.7 | 90.7 | 161.4 | $41.70 | 17.27s |
 | GPT-5.6 Terra | 10.1 | 90.1 | 165.0 | $8.50 | 11.61s |
@@ -47,7 +49,7 @@ Claude costs price prompt-cache writes at Anthropic's 1-hour rate (2x input), be
 | Opus 4.5 | 9.7 | 88.4 | 123.8 | $48.20 | 25.32s |
 | GPT-5.4 Mini | 4.5 | 88.4 | 86.8 | $3.90 | 23.25s |
 | GPT-5.6 Luna | 3.6 | 86.6 | 108.2 | $0.65 | 17.25s |
-| Haiku 4.5 | 0.0 | 82.7 | 65.4 | $11.28 | 37.68s |
+| Haiku 4.5 | 0.0 | 82.7 | 65.4 | $11.54 | 38.87s |
 
 ## participant-v8
 
