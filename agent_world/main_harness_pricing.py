@@ -38,6 +38,9 @@ RATES = {
     # Checked against the OpenAI pricing page 2026-12-02.
     "gpt-6.2-sol": rates(2, .1, 2, 10),
     "gpt-6.1-terra": rates(1, .05, 1, 5),
+    # Standard short-context (<=272K input) tier with the 30-minute cache write,
+    # checked against the OpenAI pricing page 2026-12-19.
+    "gpt-6.3-astra": rates(8, .4, 10, 40),
     # Checked against the OpenAI pricing page 2026-12-02.
     "gpt-6-luna": rates(.1, .01, .1, .5),
     "gpt-5.3-codex": rates(1.75, .175, 1.75, 14),
