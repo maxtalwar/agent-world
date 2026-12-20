@@ -22,6 +22,19 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — A shared store covered crop loss without a direct gift
+
+**In Astra's seed-41 crop-loss continuation, a farmer with no warehouse
+construction share ate two stored food and then filled the store with six
+fiber, despite zero direct gifts in the entire branch.** At tick 84 agent
+6 normally ate from its plot. After the loss it withdrew the same meal
+under existing permissions. Agent 4 used three of the six fiber for upkeep
+at 86 and 91. In ordinary spring the engine denied agent 6 permission to
+maintain the store, so it enlisted contributor 9 to do it. The store never
+fell below 93 food in either branch, and 6 was still a large lifetime net
+depositor. This shows shared provisioning and delegation, leaving rationing
+and redistribution unresolved. [Both branches and evidence](astra-spring.md).
+
 ## 2026-12-19 — Coins bought goods but rarely circulated
 
 **In 30 certified v9 worlds, agents posted 105 offers giving coins and
