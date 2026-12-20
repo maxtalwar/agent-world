@@ -104,6 +104,9 @@ class WorldConfig:
     skill_bonus_cap: int = 2
     local_stalls: bool = False
     trade_notice_radius: int = 0
+    practice_returns: bool = False
+    productive_sites: bool = False
+    recurring_inputs: bool = False
 
     def __post_init__(self) -> None:
         if self.world_revision not in {"current", "frontier-v6"}:
@@ -140,6 +143,11 @@ class WorldConfig:
             raise ValueError("specialization_mode must be generalists or specialists")
         if self.economy_mode not in {"baseline", "commerce", "organic"}:
             raise ValueError("economy_mode must be baseline, commerce, or organic")
+        for name in ("practice_returns", "productive_sites", "recurring_inputs"):
+            if not isinstance(getattr(self, name), bool):
+                raise ValueError(f"{name} must be a boolean")
+            if getattr(self, name) and (self.world_revision != "current" or self.economy_mode != "organic"):
+                raise ValueError(f"{name} requires the current organic economy")
         if not isinstance(self.local_stalls, bool):
             raise ValueError("local_stalls must be a boolean")
         if (self.local_stalls or self.trade_notice_radius) and (
@@ -362,6 +370,12 @@ class Structure:
     upkeep_interval: int = 0
     last_upkeep_tick: int = 0
     total_uses: int = 0
+    upkeep_cycle: tuple[str, ...] = ()
+
+    def advance_upkeep(self) -> None:
+        if self.upkeep_cycle:
+            self.upkeep_cycle = self.upkeep_cycle[1:] + self.upkeep_cycle[:1]
+            self.upkeep = Counter({self.upkeep_cycle[0]: 1})
 
     @property
     def is_complete(self) -> bool:
@@ -396,6 +410,10 @@ class Structure:
                 for agent_id, credits in sorted(self.dividend_credits.items())
             },
         }
+        if self.upkeep_cycle:
+            data["upkeep_cycle"] = list(self.upkeep_cycle)
+            if self.is_complete and self.active:
+                data["next_upkeep_tick"] = self.last_upkeep_tick + self.upkeep_interval
         if not self.is_complete:
             data["remaining_inputs"] = {item: qty for item, qty in self.remaining_inputs.items() if qty > 0}
         if include_inventory:
@@ -421,6 +439,7 @@ class Tile:
     structure_ids: list[str] = field(default_factory=list)
     claimed_by: str | None = None
     access: set[str] = field(default_factory=set)
+    site_bonus: tuple[str, ...] = ()
 
     def public_summary(self, include_private: bool = False) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -430,6 +449,8 @@ class Tile:
             "structures": list(self.structure_ids),
             "item_piles": list(self.item_pile_ids),
         }
+        if self.site_bonus:
+            data["site_bonus"] = list(self.site_bonus)
         if include_private:
             data["access"] = sorted(self.access)
         return data

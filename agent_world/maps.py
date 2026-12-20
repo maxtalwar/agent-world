@@ -213,7 +213,39 @@ def build_standard_tiles(config: WorldConfig) -> list[list[Tile]]:
         raise ValueError("The standard handcrafted map supports only 16x16 and 32x32 worlds.")
     tiles = tiles_from_rows(rows, resource_base_multiplier=config.resource_base_multiplier)
     _apply_wild_resource_density(tiles, config)
+    if config.productive_sites:
+        _concentrate_sites(tiles, config)
     return tiles
+
+
+def _concentrate_sites(tiles: list[list[Tile]], config: WorldConfig) -> None:
+    """Cluster productive sites near the central shore without adding wild stock."""
+    center = Position(config.width // 2, config.height // 2)
+    positions = [Position(x, y) for y, row in enumerate(tiles) for x in range(len(row))]
+    shore = min((p for p in positions if tiles[p.y][p.x].terrain == "water"),
+                key=lambda p: p.distance_to(center))
+    count = 2 * (config.width // 16) ** 2
+    for terrain, goods in (("plains", ("farm",)), ("plains", ("fiber",)),
+                           ("forest", ("wood",)), ("mountain", ("stone", "ore"))):
+        places = sorted(
+            (p for p in positions if tiles[p.y][p.x].terrain == terrain and not tiles[p.y][p.x].site_bonus),
+            key=lambda p: (p.distance_to(shore), _stable_noise(p.x, p.y, config.seed, 53)),
+        )
+        for p in places[:count]:
+            tile = tiles[p.y][p.x]
+            tile.site_bonus = goods
+            for item in goods:
+                # Farm productivity applies to tending only. Leave at least one
+                # unit at each donor, and stay within ordinary regrowth caps.
+                needed = tile.resources[item]
+                for donor in reversed(places[count:]):
+                    if not needed:
+                        break
+                    stock = tiles[donor.y][donor.x].resources
+                    moved = min(needed, max(0, stock[item] - 1))
+                    stock[item] -= moved
+                    tile.resources[item] += moved
+                    needed -= moved
 
 
 def tiles_from_rows(rows: list[str], resource_base_multiplier: float = 1.0) -> list[list[Tile]]:

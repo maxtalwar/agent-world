@@ -1807,7 +1807,7 @@ def _trial_flags(
     for field in fields(WorldConfig):
         if field.name in recipe.defaults() and (field.name in config or start_data.get("recipe_fingerprint_sha256")):
             checks[field.name] = (config.get(field.name), recipe.defaults()[field.name])
-    for name in ("local_stalls", "trade_notice_radius"):
+    for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs"):
         default = WorldConfig.__dataclass_fields__[name].default
         checks[name] = (config.get(name, default), recipe.defaults().get(name, default))
     for name, (actual, wanted) in checks.items():

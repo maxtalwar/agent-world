@@ -18,6 +18,8 @@ from agent_world.rules import (
     COMMUNICATION_ACTION_TYPES,
     GROUP_ADMIN_ACTION_TYPES,
     MECHANICS_SUMMARY,
+    PRACTICE_TOOL_LIFE,
+    UPKEEP_CYCLES,
     TERRAIN_RULES,
     SEASONS,
     SEASON_ORDER,
@@ -95,6 +97,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                 "passable": TERRAIN_RULES[tile.terrain].passable,
                 "move_cost": TERRAIN_RULES[tile.terrain].move_cost,
                 "resources": dict(tile.resources),
+                **({"site_bonus": list(tile.site_bonus)} if tile.site_bonus else {}),
                 "claimed_by": tile.claimed_by,
                 "access_granted": _controls_owner(agent, tile.claimed_by) or _has_access_grant(agent, tile.access),
                 "item_piles": piles,
@@ -199,6 +202,8 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                if getattr(state.config, "hidden_world_mode", "off") != "off" else {}),
             **({"investment_mode": state.config.investment_mode}
                if getattr(state.config, "investment_mode", "off") != "off" else {}),
+            **{key: True for key in ("practice_returns", "productive_sites", "recurring_inputs")
+               if getattr(state.config, key)},
             "geography_mode": getattr(state.config, "geography_mode", "shared_oasis"),
             "specialization_mode": getattr(state.config, "specialization_mode", "generalists"),
             # Used only to construct the treatment-specific prompt. The compact
@@ -678,6 +683,23 @@ def _render_static_context(world: dict[str, Any]) -> str:
         lines.append(
             f"- {name}: {inputs}{output_text} -> {recipe.get('action_points')}ap,{recipe.get('energy')}en{terrain}{structure}"
         )
+    if world.get("practice_returns"):
+        lines.extend([
+            "",
+            "WORK:",
+            "- Gathering food trains foraging. Water and fiber train water_collection and fiber_gathering separately.",
+            "- Successful work builds skill. Later gains take more practice except for water.",
+            f"- Equipped tool lasts {PRACTICE_TOOL_LIFE['tool']} uses, advanced_tool {PRACTICE_TOOL_LIFE['advanced_tool']}. At skill yield bonus +2 or higher, either adds one extra unit before limits.",
+            "- At crafting skill 4+, workshop crafting costs 1 AP less than listed (minimum 1).",
+        ])
+    if world.get("productive_sites"):
+        lines.append("- Local site_bonus adds 1 to listed extraction yields within stock and bag limits, or 3 to farm work before seasonal scaling.")
+    if world.get("recurring_inputs"):
+        lines.append("- Owners and contributors can maintain_structure. Each bill consumes one unit. upkeep_cycle lists repeating inputs, current first. A missed bill stays due.")
+        lines.append("- Maintenance cycles: " + ", ".join(
+            name + " " + "/".join(cycle) for name, cycle in UPKEEP_CYCLES.items()
+            if name in world.get("recipes", {})
+        ))
     stalls = world.get("trade_settlement") == "local_stall"
     physical = stalls or world.get("trade_settlement") == "physical_meeting_at_escrow_position"
     if physical:
@@ -696,7 +718,9 @@ def _render_static_context(world: dict[str, Any]) -> str:
                  if world.get("trade_notice_radius") else
                  "- Public offers/prices are local knowledge; agents must move information."),
                 "- Expired/rejected goods remain as an owned pile if the owner is away.",
-                "- High-aptitude specialty work yields more for less energy; low aptitude costs +2 energy and learns slowly.",
+                *([] if world.get("practice_returns") and world.get("specialization_mode") == "generalists" else [
+                    "- High-aptitude specialty work yields more for less energy; low aptitude costs +2 energy and learns slowly.",
+                ]),
                 "- ingot, advanced_tool, mint_coin require crafting skill 4 and a workshop.",
             ]
         )
@@ -819,6 +843,8 @@ def _slim_tile(tile: dict[str, Any]) -> dict[str, Any]:
     resources = {item: qty for item, qty in tile.get("resources", {}).items() if qty}
     if resources:
         slim["r"] = resources
+    if tile.get("site_bonus"):
+        slim["site_bonus"] = tile["site_bonus"]
     if tile.get("claimed_by"):
         slim["c"] = tile["claimed_by"]
         slim["a"] = bool(tile.get("access_granted"))

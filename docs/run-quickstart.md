@@ -221,6 +221,13 @@ independent settings go under `world` alongside the world preset.
 Neither setting is enabled in the published v9 recipe. See
 [the trade replay](v9-communities.md#trade-replay) for the evidence.
 
+The [interdependence example](../configs/run-configs/interdependence.example.json)
+adds three independent organic-world overrides, all off by default.
+`practice_returns` separates gathering skills and changes equipment returns,
+`productive_sites` concentrates local production, and `recurring_inputs`
+rotates the materials required for upkeep. See the
+[mechanics and offline checks](interdependence.md#implemented-production-experiment).
+
 ### `runtime`
 
 - `ticks` is the total target tick, including after resume.

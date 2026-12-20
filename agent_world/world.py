@@ -58,6 +58,8 @@ from agent_world.rules import (
     FREE_ACTION_TYPES,
     GROUP_ADMIN_ACTION_TYPES,
     TOOL_ENERGY_DISCOUNT,
+    UPKEEP_CYCLES,
+    PRACTICE_TOOL_LIFE,
     CLOTHING_DURABILITY,
     CLOTHING_EXPOSURE_REDUCTION,
     FARM_FERTILITY_MAX_LEVEL,
@@ -183,6 +185,7 @@ class WorldEngine:
             needs=self._starting_needs(),
             skills={
                 "foraging": 1,
+                **({"water_collection": 1, "fiber_gathering": 1} if self.state.config.practice_returns else {}),
                 "woodcraft": 1,
                 "mining": 1,
                 "farming": 1,
@@ -561,7 +564,11 @@ class WorldEngine:
         action_type = str(action.get("type"))
         rule = WORK_ACTIONS[action_type]
         cost = int(rule["action_points"])
+        tile = self.state.tile_at(agent.position)
+        resource = str(action.get("resource") or self._first_available(tile.resources, rule["resources"]))
         skill_name = str(rule["skill"])
+        if self.state.config.practice_returns and action_type == "gather":
+            skill_name = {"water": "water_collection", "fiber": "fiber_gathering"}.get(resource, skill_name)
         tool_name = self._equipped_work_tool(agent)
         skill_yield_bonus, skill_energy_discount = self._skill_modifiers(agent, skill_name)
         tool_yield_bonus = TOOL_PRODUCTIVITY_BONUS.get(tool_name or "", 0)
@@ -579,8 +586,6 @@ class WorldEngine:
         if agent.needs.energy < energy:
             self._invalid(agent, action, f"{action_type} requires {energy} energy.")
             return action_points - cost
-        tile = self.state.tile_at(agent.position)
-        resource = str(action.get("resource") or self._first_available(tile.resources, rule["resources"]))
         allowed = set(rule["resources"])
         if resource not in allowed:
             self._invalid(agent, action, f"{action_type} cannot produce {resource}.")
@@ -673,7 +678,10 @@ class WorldEngine:
         requested = self._bounded_quantity(action.get("quantity"), default=1, maximum=max_quantity)
         if self._investing():
             tool_yield_bonus = self._invest_tool_bonus(tool_name, requested + skill_yield_bonus)
-        quantity = requested + skill_yield_bonus + tool_yield_bonus
+        if self.state.config.practice_returns and tool_name and skill_yield_bonus >= 2:
+            tool_yield_bonus += 1
+        site_bonus = int(resource in source_tile.site_bonus)
+        quantity = requested + skill_yield_bonus + tool_yield_bonus + site_bonus
         if source_kind != "well":
             quantity = min(quantity, source_tile.resources[resource])
         quantity = min(quantity, self._carry_room(agent, resource))
@@ -726,6 +734,8 @@ class WorldEngine:
         data = {
             "resource": resource,
             "quantity": quantity,
+            **({"skill": skill_name} if self.state.config.practice_returns else {}),
+            **({"site_bonus": site_bonus} if site_bonus else {}),
             "source_position": asdict(source_position),
             "improved_land": improved_land,
             "skill_yield_bonus": skill_yield_bonus,
@@ -788,10 +798,14 @@ class WorldEngine:
             return action_points - cost
         if not self._use_productive_structure(agent, farm_plot, action):
             return action_points - cost
+        practiced = skill_yield_bonus >= 2
         if self._investing():
             tool_yield_bonus = self._invest_tool_bonus(tool_name, self.state.config.farm_food_added + skill_yield_bonus)
             skill_yield_bonus += self._farm_fertility(farm_plot)
-        base_yield = self.state.config.farm_food_added + skill_yield_bonus + tool_yield_bonus
+        if self.state.config.practice_returns and tool_name and practiced:
+            tool_yield_bonus += 1
+        site_bonus = 3 if "farm" in tile.site_bonus else 0
+        base_yield = self.state.config.farm_food_added + skill_yield_bonus + tool_yield_bonus + site_bonus
         if irrigated:
             base_yield += IRRIGATION_FARM_BONUS
         quantity_added = min(room, max(1, int(round(base_yield * farm_factor))))
@@ -807,6 +821,7 @@ class WorldEngine:
             data={
                 "resource": "food",
                 "quantity_added": quantity_added,
+                **({"site_bonus": site_bonus} if site_bonus else {}),
                 "structure_id": farm_plot.id,
                 "mode": "farm_plot",
                 "skill_yield_bonus": skill_yield_bonus,
@@ -826,25 +841,28 @@ class WorldEngine:
             return action_points - 1
         if recipe_name in self._structure_types():
             return self._action_build(agent, {"type": "build", "structure": recipe_name}, action_points)
-        if action_points < recipe.action_points:
-            self._invalid(agent, action, f"Crafting {recipe_name} requires {recipe.action_points} action points.")
-            return 0
         workshop = self._accessible_structure_on_tile(agent, "workshop")
+        cost = recipe.action_points
+        if self.state.config.practice_returns and workshop and agent.skills.get("crafting", 1) >= 4:
+            cost = max(1, cost - 1)
+        if action_points < cost:
+            self._invalid(agent, action, f"Crafting {recipe_name} requires {cost} action points.")
+            return 0
         if recipe.required_structure and (workshop is None or workshop.type != recipe.required_structure):
             self._invalid(agent, action, f"Crafting {recipe_name} requires an accessible {recipe.required_structure}.")
-            return action_points - recipe.action_points
+            return action_points - cost
         if recipe.required_tool and (
             recipe.required_tool not in agent.equipped or agent.inventory.get(recipe.required_tool, 0) <= 0
         ):
             self._invalid(agent, action, f"Crafting {recipe_name} requires equipped {recipe.required_tool}.")
-            return action_points - recipe.action_points
+            return action_points - cost
         if (
             self.state.config.economy_mode == "organic"
             and recipe_name in {"ingot", "advanced_tool", "mint_coin"}
             and agent.skills.get("crafting", 1) < 4
         ):
             self._invalid(agent, action, f"Crafting {recipe_name} requires crafting skill 4.")
-            return action_points - recipe.action_points
+            return action_points - cost
         _, skill_energy_discount = self._skill_modifiers(agent, "crafting")
         energy_cost = max(
             1,
@@ -855,16 +873,16 @@ class WorldEngine:
         )
         if agent.needs.energy < energy_cost:
             self._invalid(agent, action, f"Crafting {recipe_name} requires {energy_cost} energy.")
-            return action_points - recipe.action_points
+            return action_points - cost
         missing = self._missing(agent.inventory, recipe.inputs)
         if missing:
             self._invalid(agent, action, f"Missing inputs: {missing}")
-            return action_points - recipe.action_points
+            return action_points - cost
         if not self._inventory_exchange_fits(agent, remove=recipe.inputs, add=recipe.outputs):
             self._invalid(agent, action, "Crafted outputs would exceed carrying capacity.")
-            return action_points - recipe.action_points
+            return action_points - cost
         if workshop is not None and not self._use_productive_structure(agent, workshop, action):
-            return action_points - recipe.action_points
+            return action_points - cost
         for item, qty in recipe.inputs.items():
             agent.inventory[item] -= qty
         for item, qty in recipe.outputs.items():
@@ -879,12 +897,13 @@ class WorldEngine:
             data={
                 "recipe": recipe_name,
                 "outputs": dict(recipe.outputs),
+                **({"action_points": cost} if self.state.config.practice_returns else {}),
                 "energy_cost": energy_cost,
                 "skill_energy_discount": skill_energy_discount,
                 "structure_id": workshop.id if workshop else None,
             },
         )
-        return action_points - recipe.action_points
+        return action_points - cost
 
     def _action_repair(self, agent: Agent, action: dict[str, Any], action_points: int) -> int:
         structure = self._get_structure(str(action.get("structure_id", "")))
@@ -1881,6 +1900,7 @@ class WorldEngine:
             upkeep=Counter(dict(operations.get("upkeep", {}))),
             upkeep_interval=int(operations.get("upkeep_interval", 0)),
             last_upkeep_tick=self.state.tick,
+            upkeep_cycle=UPKEEP_CYCLES.get(structure_type, ()) if self.state.config.recurring_inputs else (),
         )
         self.state.structures[structure.id] = structure
         tile.structure_ids.append(structure.id)
@@ -2015,6 +2035,7 @@ class WorldEngine:
             for item, quantity in structure.upkeep.items():
                 structure.upkeep_reserve[item] -= quantity
             structure.active = True
+            structure.advance_upkeep()
             structure.last_upkeep_tick = self.state.tick
             reactivated = True
         self.log_event(
@@ -2072,6 +2093,9 @@ class WorldEngine:
     def _finalize_site_if_ready(self, structure: Structure) -> bool:
         if not structure.is_complete and not any(qty > 0 for qty in structure.remaining_inputs.values()):
             structure.status = "complete"
+            if structure.upkeep_cycle:
+                # Start the clock on completion. Spread first bills by up to three ticks.
+                structure.last_upkeep_tick = self.state.tick + (structure.position.x + 2 * structure.position.y) % 4
             structure.remaining_inputs = Counter()
             return True
         return False
@@ -2540,6 +2564,7 @@ class WorldEngine:
                     message=f"{structure.id} consumed its upkeep reserve.",
                     data={"structure_id": structure.id, "upkeep": dict(structure.upkeep)},
                 )
+                structure.advance_upkeep()
                 continue
             structure.active = False
             structure.durability = max(0, structure.durability - 10)
@@ -3008,6 +3033,8 @@ class WorldEngine:
         return self.state.config.investment_mode != "off"
 
     def _max_durability(self, item: str) -> int:
+        if self.state.config.practice_returns and item in PRACTICE_TOOL_LIFE:
+            return PRACTICE_TOOL_LIFE[item]
         if self._investing():
             if item == "clothing":
                 return CLOTHING_DURABILITY
@@ -3120,6 +3147,10 @@ class WorldEngine:
         cap = max(0, self.state.config.skill_bonus_cap)
         yield_bonus = max(0, level - 1) // yield_interval
         energy_discount = max(0, level - 1) // energy_interval
+        if self.state.config.practice_returns and skill != "water_collection":
+            # Successive gains cost one, then two, then three intervals of practice.
+            yield_bonus = (math.isqrt(1 + 8 * yield_bonus) - 1) // 2
+            energy_discount = (math.isqrt(1 + 8 * energy_discount) - 1) // 2
         if self.state.config.economy_mode == "organic" and agent.aptitudes.get(skill, 1.0) >= 1.5:
             # A mature specialist produces about three units where a novice
             # produces one, without making off-specialty work impossible.
@@ -3247,7 +3278,7 @@ class WorldEngine:
 
     def _config_snapshot(self) -> dict[str, Any]:
         config = asdict(self.state.config)
-        for name in ("local_stalls", "trade_notice_radius"):
+        for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs"):
             if not config[name]:
                 del config[name]
         if not self._hidden_world():

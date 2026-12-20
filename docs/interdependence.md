@@ -100,7 +100,7 @@ intentions and settled actions cited above. Provisional worlds are excluded.
 
 ## Proposed experiment sequence
 
-These are design proposals. No runs launched or mechanics changed in this study.
+The initial study was observational. The production experiment below is now available for opt-in use. The monetary comparisons remain proposals.
 
 ### 1. Make production worth dividing
 
@@ -174,3 +174,48 @@ from what actually settles transactions. A shared store with negotiated access
 or a network of reciprocal debts is a substantive alternative outcome. If
 these dominate, investigate who sets terms and who gets excluded before
 adding any more incentives to use tokens.
+
+## Implemented production experiment
+
+[Example managed configuration](../configs/run-configs/interdependence.example.json)
+uses the v9 recipe as an ordinary experiment with ten equal generalists,
+neutral objectives, seed 11 and 120 ticks. Local stalls are enabled and
+notice reach stays at normal sight. Starting coins, minting, prices chosen
+by agents, decline rights, survival, death and local access rules are unchanged.
+The new rulebook entries describe work, local terrain and maintenance only.
+No model-backed run was started by this implementation.
+
+For a matched control keep `local_stalls` on and remove the other three
+overrides. Enable each separately to isolate its effect, then combine them.
+Give each condition a unique run ID. All three require the current organic
+economy. Existing published recipes leave them off.
+
+| Override | Change |
+| --- | --- |
+| `practice_returns` | Gathering food, water and fiber trains separate skills. At default intervals, non-water yield bonuses arrive after 3 and 9 skill gains, and energy discounts after 4 and 12. Water retains its old learning rate. At +2 skill yield an equipped tool adds one further unit before limits. Tools and advanced tools last 12 and 24 successful work uses. At crafting level 4 an accessible working workshop saves one AP per craft, minimum cost one. |
+| `productive_sites` | The 16×16 map gets two sites each for tending, fiber, timber and mining near central water. The 32×32 map gets eight of each. Local observations show site bonuses. Rich extraction adds one within stock and load limits. Tending adds three before seasonal and hidden modifiers. Nearby productive sites draw initial stocks from more distant tiles of like terrain, leaving at least one at each positive donor. Initial world totals and wild regrowth rules stay fixed. |
+| `recurring_inputs` | First bill is due one full interval after completion plus 0–3 ticks by location. Existing intervals and one-unit quantities remain. Each paid bill advances the cycle. Farm plots use fiber, wood, fiber, stone. Workshops use wood, stone, wood, ore. Other maintained buildings alternate two materials. Owners and contributors can prepay. Unpaid sites stay inactive and owe the same item until supplied. |
+
+The cycle changes **which** materials are required, so constant unit counts
+do not imply constant hauling cost. A stone weighs three times as much as
+a fiber. Wild stock conservation also does not guarantee equal realized
+production. The new farm, workshop and equipment returns can change output.
+These are deliberate experimental differences. There are no new occupations,
+currencies or assigned providers.
+
+### Feasibility checks
+
+[Engine tests](../tests/test_interdependence.py) cover these examples.
+
+- Two workers start at (7,8) and (7,9), one with woodcraft 4. Both need
+  at least two wood and one stone at (8,8). Collecting separately along
+  the tested routes costs 16 AP in total. Dividing the work costs eight
+  including movement, posting and acceptance. Both use existing rich sites
+  and carry limits. Separate collection leaves extra stock. This compares
+  marginal AP to meet a target, excluding prior training, capital costs,
+  waiting and bargaining. It is not a prediction of market volume.
+- A single agent starting at (6,10) can build and maintain a farm and
+  shelter and survive all 120 ticks without transfers. This is a scripted
+  path with map knowledge. The repository's simple forager died in both
+  the baseline and treatment in a separate seed-11 solo check. The route
+  establishes possibility only, with no competing population.

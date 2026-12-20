@@ -61,6 +61,18 @@ TOOL_MAX_DURABILITY = {"tool": 6, "advanced_tool": 16}
 # Productive structures are metered and require upkeep in the commerce treatment.
 # The baseline treatment deliberately leaves these limits inactive so old runs are
 # comparable with the original world.
+# One unit per payment. A missed bill remains due until actually supplied.
+UPKEEP_CYCLES = {
+    "farm_plot": ("fiber", "wood", "fiber", "stone"),
+    "shelter": ("fiber", "wood"),
+    "storage": ("fiber", "wood"),
+    "house": ("wood", "stone"),
+    "well": ("wood", "stone"),
+    "workshop": ("wood", "stone", "wood", "ore"),
+    "irrigation": ("wood", "stone"),
+}
+PRACTICE_TOOL_LIFE = {"tool": 12, "advanced_tool": 24}
+
 STRUCTURE_OPERATIONS: dict[str, dict[str, object]] = {
     "irrigation": {"uses_per_tick": 0, "upkeep": {"wood": 1}, "upkeep_interval": 10},
     "farm_plot": {"uses_per_tick": 4, "upkeep": {"fiber": 1}, "upkeep_interval": 8},
