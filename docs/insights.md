@@ -22,6 +22,17 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — Sellers blocked purchases even after depositing goods
+
+**In 30 v9 worlds, 23 of 42 failed purchases could clear individually
+if sellers could collect payment later.** Twelve sellers lacked room and
+eleven were absent with an otherwise feasible sale. The larger participation
+problem starts earlier. Of 220 offers, 209 appeared to another agent but
+only 107 appeared to someone carrying the requested payment. Astra tried
+no purchases. [Replay and limitations](v9-communities.md#trade-replay)
+include four imperfect world reconstructions and the distinction between
+individual attempts and additional realized sales.
+
 ## 2026-12-19 — Shared shelters outlasted the deals that built them
 
 **In 30 certified v9 worlds, agents formed 100 guest–shelter relationships

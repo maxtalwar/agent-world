@@ -102,6 +102,8 @@ class WorldConfig:
     skill_yield_interval: int = 3
     skill_energy_interval: int = 4
     skill_bonus_cap: int = 2
+    local_stalls: bool = False
+    trade_notice_radius: int = 0
 
     def __post_init__(self) -> None:
         if self.world_revision not in {"current", "frontier-v6"}:
@@ -138,6 +140,12 @@ class WorldConfig:
             raise ValueError("specialization_mode must be generalists or specialists")
         if self.economy_mode not in {"baseline", "commerce", "organic"}:
             raise ValueError("economy_mode must be baseline, commerce, or organic")
+        if not isinstance(self.local_stalls, bool):
+            raise ValueError("local_stalls must be a boolean")
+        if (self.local_stalls or self.trade_notice_radius) and (
+            self.economy_mode != "organic" or self.world_revision != "current"
+        ):
+            raise ValueError("Local stalls and trade notices require the current organic economy")
         if self.objective_mode not in {"neutral", "collective", "individual"}:
             raise ValueError("objective_mode must be neutral, collective, or individual")
         if self.transfer_kind_mode not in {"external", "self_declared"}:
@@ -236,6 +244,12 @@ class Agent:
     def inventory_weight(self) -> int:
         return sum(RESOURCE_WEIGHTS.get(item, 1) * qty for item, qty in self.inventory.items())
 
+    def exchange_weight(self, remove: dict[str, int], add: dict[str, int]) -> int:
+        projected = Counter(self.inventory)
+        projected.subtract(remove)
+        projected.update(add)
+        return sum(RESOURCE_WEIGHTS.get(item, 1) * max(0, qty) for item, qty in projected.items())
+
     def can_carry(self, item: str, quantity: int) -> bool:
         return self.inventory_weight() + RESOURCE_WEIGHTS.get(item, 1) * quantity <= self.carry_capacity
 
@@ -309,12 +323,14 @@ class ItemPile:
     quantity: int
     position: Position
     owner_id: str | None = None
+    payment_for: str | None = None
 
     def public_summary(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "item": self.item,
             "quantity": self.quantity,
+            **({"payment_for": self.payment_for} if self.payment_for else {}),
             "owner_id": self.owner_id,
         }
 
@@ -435,8 +451,7 @@ class TradeOffer:
     lots_total: int = 1
     lots_remaining: int = 1
     accepted_count: int = 0
-    # Organic-market escrow is deposited at a physical place. Both parties
-    # must meet there to exchange, and rejected/expired goods remain there.
+    # Organic exchange always requires the buyer at the deposit site.
     escrow_position: Position | None = None
 
     def summary(self) -> dict[str, Any]:

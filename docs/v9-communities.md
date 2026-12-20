@@ -190,3 +190,64 @@ measure elapsed ticks between first and last observed benefit, not continuous
 occupancy. Narratives use ledger ticks and structure IDs. The seed 41 promise
 is at line 1561 and the requests to preserve space at lines 5320 and 5654.
 Same-tick statements and actions can be simultaneous.
+
+## Trade replay
+
+Run `python3 scripts/replay-v9-trades.py` with the local Dec 19 catalog and
+archived evidence. It uses the community audit's admission checks for 30
+completed worlds. Counts below distinguish offers from attempts and lots.
+
+| Observation across the life of an offer | Offers |
+| --- | ---: |
+| Posted | 220 |
+| Listed in at least one non-seller agent's observation | 209 |
+| At least one such viewer carried one lot's requested payment | 107 |
+| Such a viewer was at the deposit site | 57 |
+
+These are start-of-turn snapshots. A viewer can gather, move or spend before
+acting. Holding the price does not imply willingness, capacity or even awareness.
+In Astra seed 73 the public listing never appeared for a buyer. The targeted
+buyer had payment but was never observed with it at the site. Seeds 11 and
+41 produced no offers.
+
+Of the 113 with no observed match, 80 direct and 23 public listings expired
+or remained open. During their actionable lifetime, 9 of those 23 public
+offers had a non-seller carrying the price within eight tiles. Of the 80
+direct offers, 10 had such a potential counterparty within two tiles and
+33 within eight. The latter would require the seller to choose public terms.
+Eight is an exploratory radius on a 16 by 16 map. The exercise ignores travel
+time and excludes rejected or filled offers from the radius calculation.
+
+### Settlement
+
+The script replays logged decisions under the original rules. Immediately
+before each acceptance, it copies the world and tries the same action with
+local stalls enabled, then discards the copy. All 72 original acceptance
+outcomes matched by tick, actor, event type and message. Final state checks
+differed on item piles in Haiku 5.5 seed 11 and Qwen 4 35B-A3B seeds 41 and
+73, and on piles, tiles and agents in Haiku 5.5 seed 73. That last world
+contributes one additional clearance due to seller capacity. Excluding all
+four leaves 21 additional clearances. Recorded observation counts above are
+independent of reconstruction.
+
+| Original outcome | Attempts | Clear with stalls |
+| --- | ---: | ---: |
+| Settled | 30 | 30 |
+| Buyer present, seller away | 12 | 11 |
+| Seller could not carry payment | 12 | 12 |
+| Buyer away, including possible two-party absence | 6 | 0 |
+| Closed offer | 6 | 0 |
+| Own offer | 3 | 0 |
+| Missing payment | 2 | 0 |
+| Buyer overloaded | 1 | 0 |
+
+The 23 additional clearances are isolated feasibility checks. Retries can
+refer to the same lot. An earlier purchase changes subsequent decisions.
+No claim about additional realized volume follows from adding the rows.
+
+For a live follow-up, hold population, seed, objectives and resources fixed.
+Compare ordinary exchange, stalls alone, wider notices alone and both.
+Track distinct paid exchanges excluding gifts, buyers and sellers, repeat
+pairs, uncollected proceeds, delivery contracts, informal transfers, travel
+and survival. If agents still rarely post, investigate whether neighbors
+have complementary surpluses and needs before adding more market machinery.

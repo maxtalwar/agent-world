@@ -8,6 +8,7 @@ from agent_world.observation_policy import apply_history_policy
 
 from functools import lru_cache
 from itertools import chain
+from collections import Counter
 import json
 from typing import Any
 
@@ -102,7 +103,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
             }
         )
     open_trades = [
-        trade.summary()
+        _trade_listing(state, agent, trade)
         for trade in state.trades.values()
         if trade.status == "open" and _trade_visible_to_agent(state, agent, trade, radius)
     ]
@@ -212,10 +213,12 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
             **({"transfer_kind_mode": "external"} if state.config.transfer_kind_mode == "external" else {}),
             "group_admin_action_cost": getattr(state.config, "group_admin_cost", lambda: 0)(),
             "trade_settlement": (
+                "local_stall" if state.config.local_stalls else
                 "physical_meeting_at_escrow_position"
                 if state.config.economy_mode == "organic"
                 else "engine_settlement"
             ),
+            **({"trade_notice_radius": state.config.trade_notice_radius} if state.config.trade_notice_radius else {}),
             "market_information": "local" if state.config.economy_mode == "organic" else "treatment_default",
             "disabled_actions": sorted(disabled_actions),
             "reserve_scale": {
@@ -285,6 +288,10 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         ),
         "memory": list(agent.memory[-state.config.max_memory :]),
         "open_trades": open_trades,
+        **({"payments_to_collect": [
+            pile.public_summary() | {"position": {"x": pile.position.x, "y": pile.position.y}}
+            for pile in state.item_piles.values() if pile.payment_for and pile.owner_id == agent.id
+        ]} if state.config.local_stalls else {}),
         "market_history": _visible_market_history(state, agent, radius)[-12:],
         "known_contracts": visible_contracts,
         **(
@@ -671,13 +678,23 @@ def _render_static_context(world: dict[str, Any]) -> str:
         lines.append(
             f"- {name}: {inputs}{output_text} -> {recipe.get('action_points')}ap,{recipe.get('energy')}en{terrain}{structure}"
         )
-    if world.get("trade_settlement") == "physical_meeting_at_escrow_position":
+    stalls = world.get("trade_settlement") == "local_stall"
+    physical = stalls or world.get("trade_settlement") == "physical_meeting_at_escrow_position"
+    if physical:
         lines.extend(
             [
                 "",
                 "PHYSICAL EXCHANGE:",
-                "- Offer give-items are deposited at escrow_position; both parties must meet there to settle.",
-                "- Public offers/prices are local knowledge; agents must move information.",
+                *([
+                    "- Offer give-items are deposited here for all lots. The seller may leave.",
+                    "- accept_trade buys one lot at escrow_position. Bring receive and make room for give after payment.",
+                    "- If away or overloaded, collect payments_to_collect at the stall via pick_up with pile_id (seller only while alive).",
+                ] if stalls else [
+                    "- Offer give-items are deposited at escrow_position; both parties must meet there to settle.",
+                ]),
+                (f"- Public offers reach at least radius {world['trade_notice_radius']}. Prices paid remain local."
+                 if world.get("trade_notice_radius") else
+                 "- Public offers/prices are local knowledge; agents must move information."),
                 "- Expired/rejected goods remain as an owned pile if the owner is away.",
                 "- High-aptitude specialty work yields more for less energy; low aptitude costs +2 energy and learns slowly.",
                 "- ingot, advanced_tool, mint_coin require crafting skill 4 and a workshop.",
@@ -709,14 +726,15 @@ def _render_static_context(world: dict[str, Any]) -> str:
             notes = tuple(INVESTMENT_NOTE_OVERRIDES.get(text, text) for text in notes)
             notes += INVESTMENT_EXTRA_NOTES.get(section_name, ())
         for text in notes:
-            if world.get("trade_settlement") == "physical_meeting_at_escrow_position" and text.startswith(
+            if physical and text.startswith(
                 "offer_contract:"
             ):
                 continue
-            if world.get("trade_settlement") == "physical_meeting_at_escrow_position" and text.startswith(
+            if physical and text.startswith(
                 "offer_trade:"
             ):
-                text = "offer_trade: deposit goods here; recipient initially visible or public local; meet here to settle"
+                text = "offer_trade: deposit goods here; recipient initially visible or public local; "
+                text += "buyer visits to settle" if stalls else "meet here to settle"
             lines.append(f"- {text}")
     return "\n".join(lines)
 
@@ -1014,6 +1032,16 @@ def _can_inspect_structure(agent: Agent, structure: Any) -> bool:
     )
 
 
+def _trade_listing(state: WorldState, agent: Agent, trade: Any) -> dict[str, Any]:
+    listing = trade.summary()
+    if state.config.local_stalls and agent.id != trade.from_agent:
+        listing["distance_to_stall"] = agent.position.distance_to(trade.escrow_position)
+        listing["missing_payment"] = dict(Counter(trade.receive) - agent.inventory)
+        weight = agent.exchange_weight(trade.receive, trade.give)
+        listing["extra_space_needed"] = max(0, weight - agent.carry_capacity)
+    return listing
+
+
 def _trade_visible_to_agent(state: WorldState, agent: Agent, trade: Any, radius: int) -> bool:
     if trade.from_agent == agent.id or trade.to_agent == agent.id:
         return True
@@ -1023,7 +1051,7 @@ def _trade_visible_to_agent(state: WorldState, agent: Agent, trade: Any, radius:
         return True
     offerer = state.agents.get(trade.from_agent)
     location = getattr(trade, "escrow_position", None) or (offerer.position if offerer is not None else None)
-    return location is not None and agent.position.distance_to(location) <= radius
+    return location is not None and agent.position.distance_to(location) <= max(radius, state.config.trade_notice_radius)
 
 
 def _visible_market_history(state: WorldState, agent: Agent, radius: int) -> list[dict[str, Any]]:

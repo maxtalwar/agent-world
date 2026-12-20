@@ -909,7 +909,7 @@ class WorldEngine:
         return action_points - 1
 
     def _action_pick_up(self, agent: Agent, action: dict[str, Any], action_points: int) -> int:
-        pile = self._find_pile_on_tile(agent.position, action)
+        pile = self._find_pile_on_tile(agent, action)
         if pile is None:
             pile_id = str(action.get("pile_id", ""))
             item = str(action.get("item", ""))
@@ -933,6 +933,9 @@ class WorldEngine:
                 failure_type="contention_failure" if contention else "invalid_proposal",
                 contention_cause="item_taken_earlier_this_tick" if contention else None,
             )
+            return action_points - 1
+        if pile.payment_for and pile.owner_id != agent.id:
+            self._invalid(agent, action, "Only the seller can collect this payment.")
             return action_points - 1
         quantity = self._bounded_quantity(action.get("quantity"), default=pile.quantity, maximum=pile.quantity)
         if not agent.can_carry(pile.item, quantity):
@@ -1269,7 +1272,11 @@ class WorldEngine:
             return action_points
         if self.state.config.economy_mode == "organic":
             meeting_place = trade.escrow_position or offerer.position
-            if agent.position != meeting_place or offerer.position != meeting_place:
+            if self.state.config.local_stalls:
+                if agent.position != meeting_place:
+                    self._invalid(agent, action, f"Visit the stall at ({meeting_place.x}, {meeting_place.y}) to buy.")
+                    return action_points
+            elif agent.position != meeting_place or offerer.position != meeting_place:
                 self._invalid(
                     agent,
                     action,
@@ -1289,14 +1296,21 @@ class WorldEngine:
         if not self._can_carry_after_exchange(agent, remove=trade.receive, add=trade.give):
             self._invalid(agent, action, "Recipient carrying capacity would be exceeded.")
             return action_points
-        if not self._can_carry_after_exchange(offerer, remove=Counter(), add=trade.receive):
+        fits = self._can_carry_after_exchange(offerer, remove=Counter(), add=trade.receive)
+        if not fits and not self.state.config.local_stalls:
             self._invalid(agent, action, "Offerer carrying capacity would be exceeded.")
             return action_points
         for item, qty in trade.give.items():
             agent.inventory[item] += qty
+        payment_piles = []
         for item, qty in trade.receive.items():
             agent.inventory[item] -= qty
-            offerer.inventory[item] += qty
+            if self.state.config.local_stalls and (offerer.position != agent.position or not fits):
+                pile = self._create_item_pile(item, qty, agent.position, owner_id=offerer.id)
+                pile.payment_for = trade.id
+                payment_piles.append(pile.id)
+            else:
+                offerer.inventory[item] += qty
         trade.lots_remaining -= 1
         trade.accepted_count += 1
         trade.status = "accepted" if trade.lots_remaining <= 0 else "open"
@@ -1315,6 +1329,8 @@ class WorldEngine:
             "lot_number": trade.accepted_count,
             "position": asdict(agent.position),
         }
+        if payment_piles:
+            transaction["payment_piles"] = payment_piles
         self.state.market_history.append(transaction)
         self.log_event(
             "accept_trade",
@@ -2405,6 +2421,11 @@ class WorldEngine:
                 )
             if agent.health <= 0:
                 agent.alive = False
+                if self.state.config.local_stalls:
+                    for pile in self.state.item_piles.values():
+                        if pile.payment_for and pile.owner_id == agent.id:
+                            # Apply ordinary claimed-pile rules after the seller dies.
+                            pile.payment_for = None
                 self.log_event(
                     "death",
                     actor_id=agent.id,
@@ -2718,8 +2739,8 @@ class WorldEngine:
         self.state.tile_at(position).item_pile_ids.append(pile.id)
         return pile
 
-    def _find_pile_on_tile(self, position: Position, action: dict[str, Any]) -> ItemPile | None:
-        tile = self.state.tile_at(position)
+    def _find_pile_on_tile(self, agent: Agent, action: dict[str, Any]) -> ItemPile | None:
+        tile = self.state.tile_at(agent.position)
         pile_id = action.get("pile_id")
         if pile_id:
             pile = self.state.item_piles.get(str(pile_id))
@@ -2729,6 +2750,8 @@ class WorldEngine:
         item = action.get("item")
         for candidate_id in tile.item_pile_ids:
             pile = self.state.item_piles[candidate_id]
+            if pile.payment_for and pile.owner_id != agent.id:
+                continue
             if item is None or pile.item == item:
                 return pile
         return None
@@ -3169,13 +3192,7 @@ class WorldEngine:
         remove: Counter[str] | dict[str, int],
         add: Counter[str] | dict[str, int],
     ) -> bool:
-        projected = Counter(agent.inventory)
-        for item, qty in remove.items():
-            projected[item] -= qty
-        for item, qty in add.items():
-            projected[item] += qty
-        weight = sum(RESOURCE_WEIGHTS.get(item, 1) * max(0, qty) for item, qty in projected.items())
-        return weight <= agent.carry_capacity
+        return agent.exchange_weight(remove, add) <= agent.carry_capacity
 
     def _missing(self, inventory: Counter[str], required: Counter[str] | dict[str, int]) -> dict[str, int]:
         missing: dict[str, int] = {}
@@ -3230,6 +3247,9 @@ class WorldEngine:
 
     def _config_snapshot(self) -> dict[str, Any]:
         config = asdict(self.state.config)
+        for name in ("local_stalls", "trade_notice_radius"):
+            if not config[name]:
+                del config[name]
         if not self._hidden_world():
             del config["hidden_world_mode"]
         if not self._investing():

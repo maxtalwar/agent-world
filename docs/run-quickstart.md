@@ -201,6 +201,26 @@ Declare seeds in the top-level `seeds` array. A redundant override is accepted
 only when it matches the sole seed. Managed preflight checks the merged world
 and population before creating a job.
 
+For ordinary experiments in the current organic economy, the following
+independent settings go under `world` alongside the world preset.
+
+```json
+{"overrides": {"local_stalls": true, "trade_notice_radius": 8}}
+```
+
+- `local_stalls` defaults to false. A buyer must visit the deposit tile,
+  pay and carry one lot. A present seller with room receives payment directly.
+  Otherwise the entire payment stays there in seller-only piles. The seller
+  sees `payments_to_collect` and uses `pick_up` with the pile ID. If the
+  seller dies, proceeds become ordinary claimed piles. Unsold stock uses
+  existing expiration and cancellation rules. There is no remote delivery.
+- `trade_notice_radius` defaults to 0. Public open listings (`to: "any"`)
+  reach the greater of this Manhattan radius and ordinary sight. This does
+  not extend sight, direct targeting, price history or settlement range.
+
+Neither setting is enabled in the published v9 recipe. See
+[the trade replay](v9-communities.md#trade-replay) for the evidence.
+
 ### `runtime`
 
 - `ticks` is the total target tick, including after resume.
