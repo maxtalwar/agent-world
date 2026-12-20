@@ -40,7 +40,7 @@ _TOP_LEVEL_KEYS = {
 }
 _MODEL_KEYS = {"brain", "id", "reasoning_effort", "population"}
 _WORLD_OPTIONS = {
-    "overrides", "preset", "width", "height", "world_variant", "objective_mode", "economy_mode",
+    "spring_condition", "overrides", "preset", "width", "height", "world_variant", "objective_mode", "economy_mode",
     "geography_mode", "specialization_mode", "action_feedback_mode", "transfer_kind_mode",
     "communication_action_cost", "town_ledger_action_cost",
     "town_ledger_prompt_mode", "town_ledger_seed_mode",
@@ -233,7 +233,13 @@ def load_run_config(path: Path) -> dict[str, Any]:
             args = build_parser().parse_args(arguments)
         except SystemExit as exc:
             raise ValueError("Run configuration contains invalid CLI option values") from exc
-    _, resolved = _resolve_new_run(args)
+    config, resolved = _resolve_new_run(args)
+    if args.spring_condition:
+        from agent_world.spring import branch, PARENT
+        if seeds != [41]:
+            raise ValueError("Spring experiment has one parent seed")
+        branch(_canonical_root() / "runs/managed" / PARENT / "seed-41/run-checkpoint.pkl",
+               args.spring_condition, config, resolved)
     if not population:
         model["reasoning_effort"] = resolved.groups[0].brain.reasoning_effort
     return value

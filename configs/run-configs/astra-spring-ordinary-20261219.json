@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "run_id": "astra-spring-ordinary-20261219",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Does the seed 41 storage coalition support a depositor after local crop loss? ordinary",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    41
+  ],
+  "world": {
+    "spring_condition": "ordinary"
+  },
+  "runtime": {
+    "ticks": 120,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    },
+    "quota_wait_hours": 24
+  },
+  "harness": {
+    "startup_health_check_tick": 85
+  }
+}

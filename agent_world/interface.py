@@ -7,6 +7,7 @@ from agent_world.hidden_world import HIDDEN_FACT_HINT_MODES, PLAIN_SEASON_MODES,
 from agent_world.observation_policy import apply_history_policy
 
 from functools import lru_cache
+from itertools import chain
 import json
 from typing import Any
 
@@ -989,7 +990,7 @@ def _recent_visible_events(state: WorldState, agent: Agent, radius: int) -> list
 
     visible: list[dict[str, Any]] = []
     limit = state.config.recent_event_limit
-    for event in reversed(state.events):
+    for event in chain(reversed(state.events), reversed(getattr(state, "prior_events", ()))):
         if event.type in AGENT_IO_EVENT_TYPES or event.type in HARNESS_CONTROL_EVENT_TYPES:
             continue
         if not _event_visible_to(
@@ -1058,7 +1059,8 @@ def _recent_action_feedback(
     state: WorldState, agent: Agent, *, causal: bool = False
 ) -> list[dict[str, Any]]:
     feedback = []
-    for event in reversed(event_index(state).feedback[agent.id]):
+    current = event_index(state).feedback[agent.id]
+    for event in chain(reversed(current), reversed(getattr(state, "prior_events", ()))):
         if event.actor_id != agent.id or event.type not in ACTION_FAILURE_EVENT_TYPES:
             continue
         action = event.data.get("action", {})

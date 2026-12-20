@@ -168,6 +168,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--max-run-calls", type=int, default=None)
     run_parser.add_argument("--max-run-tokens", type=int, default=None)
     run_parser.add_argument("--max-run-cost-usd", type=float, default=None)
+    run_parser.add_argument("--spring-condition", choices=("ordinary", "crop-loss"))
     run_parser.add_argument("--world-config-json", default=None, help="Experiment-only WorldConfig overrides as JSON.")
     run_parser.add_argument("--width", type=int, default=None)
     run_parser.add_argument("--height", type=int, default=None)
@@ -666,6 +667,10 @@ def _setup(args: argparse.Namespace) -> None:
 
 def _resolve_new_run(args: argparse.Namespace) -> tuple[WorldConfig, PopulationSpec]:
     """Resolve the same world and population for managed preflight and execution."""
+    if getattr(args, "spring_condition", None) and (
+        args.benchmark_protocol or args.recipe != "participant-v9" or args.ticks != 120 or args.seed != 41
+    ):
+        raise ValueError("Spring branches require diagnostic v9 seed 41 through tick 120")
     _apply_benchmark_protocol(args)
     args.ticks = args.ticks if args.ticks is not None else 25
     preset = RUN_PRESETS[getattr(args, "preset", None) or DEFAULT_RUN_PRESET]
@@ -710,6 +715,8 @@ def _run(args: argparse.Namespace) -> None:
     load_dotenv()
     resume_checkpoint = getattr(args, "resume_checkpoint", None)
     resumed = resume_checkpoint is not None
+    if resumed and getattr(args, "spring_condition", None):
+        raise ValueError("Resume the branch checkpoint without a new treatment")
     if not resumed and getattr(args, "benchmark_protocol", None):
         from agent_world.recipe_execution import verify_recipe_execution
         verify_recipe_execution(args.benchmark_protocol)
@@ -862,7 +869,13 @@ def _run(args: argparse.Namespace) -> None:
     else:
         config, population_spec = _resolve_new_run(args)
         names = [f"Agent {index + 1}" for index in range(args.agents)]
-        engine = WorldEngine.create(config=config, agent_names=names)
+        if getattr(args, "spring_condition", None):
+            from agent_world.managed_runs import _canonical_root
+            from agent_world.spring import branch, PARENT
+            parent = _canonical_root() / "runs/managed" / PARENT / "seed-41/run-checkpoint.pkl"
+            engine, population_spec, checkpoint_extra = branch(parent, args.spring_condition, config, population_spec)
+        else:
+            engine = WorldEngine.create(config=config, agent_names=names)
 
     if getattr(args, "benchmark_protocol", None):
         expected_history = get_recipe(args.benchmark_protocol).defaults()["observation_history_policy"]
@@ -1011,6 +1024,7 @@ def _run(args: argparse.Namespace) -> None:
     if resumed:
         run_writer.rebase(engine)
     lifecycle_metadata = {
+        **({"branch_origin": engine.branch_origin} if hasattr(engine, "branch_origin") else {}),
         "preset": getattr(args, "preset", None) or DEFAULT_RUN_PRESET,
         "objective_mode": engine.state.config.objective_mode,
         "economy_mode": engine.state.config.economy_mode,
@@ -1265,6 +1279,7 @@ def _ordinary_run_manifest(
     )
     return {
         "schema_version": 1,
+        **({"branch_origin": engine.branch_origin} if hasattr(engine, "branch_origin") else {}),
         "status": "running",
         "started_at_utc": datetime.now(timezone.utc).isoformat(),
         "target_ticks": args.ticks,
