@@ -22,6 +22,19 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — Shared shelters outlasted the deals that built them
+
+**In 30 certified v9 worlds, agents formed 100 guest–shelter relationships
+and 76 spanned at least ten ticks, yet nobody created a formal group.**
+In `gpt-6-3-astra-v9-20261219`, seed 41, agents 4, 6 and 9 shared shelter
+structure-7, then stocked structure-16 together. The largest food depositor
+had zero construction share. At ticks 74 and 78 they asked each other to
+leave room for upkeep. Spring never arrived, so the ledger cannot tell us
+whether the group would ration its surplus. In the certified set, 55 of
+67 ownership-based upkeep denials followed explicit permission to use the
+asset. The engine distinguishes users from maintainers. See the
+[case history, audit and proposed tests](v9-communities.md).
+
 ## 2026-12-19 — GPT-6.3 Astra nearly eliminated last-winter damage while barely reasoning
 
 **GPT-6.3 Astra scored 88.8 on certified participant-v9, 17.5 points above
