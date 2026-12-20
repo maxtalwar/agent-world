@@ -2,6 +2,9 @@
 
 Agent World keeps its original neutral world as the default and exposes named treatments for testing why different institutions emerge. The treatments change incentives and affordances; they do not tell agents to trade, found firms, or adopt a political system.
 
+See [economic interdependence](interdependence.md) for the v9 evidence on
+self-provision, repeat suppliers, coin circulation and proposed experiments.
+
 ## Treatment Axes
 
 | Axis | Values | Purpose |

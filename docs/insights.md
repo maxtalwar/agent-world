@@ -22,6 +22,18 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-19 — Coins bought goods but rarely circulated
+
+**In 30 certified v9 worlds, agents posted 105 offers giving coins and
+only five asking for them, and just one world showed a recipient paying
+a different person later.** Of 29 coin recipients observed again, none
+saw a third party listing goods for coins. In GPT-6.2 Sol seed 11, agent 1
+received coins for food and farm access, then posted its own bids for
+upkeep fiber, filled by 10 and 9 at ticks 68 and 72. The initial four
+coins alone could cover those bids. This suggests a way to investigate
+circulation without assuming that a token already functions as money.
+[Ledger reconstruction, production patterns and proposed controls](interdependence.md).
+
 ## 2026-12-19 — Sellers blocked purchases even after depositing goods
 
 **In 30 v9 worlds, 23 of 42 failed purchases could clear individually
