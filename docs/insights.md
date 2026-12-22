@@ -22,6 +22,17 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-21 — A canceled order hid an attempt to earn coins
+
+**In Astra's seed-11 interdependence run, a supplier mined stone to earn
+coins but a neighbor supplied the farm before the contract cleared.**
+Agent 5 observed contract-9 open at tick 91, mined two stone and attempted
+acceptance. Agent 4 canceled earlier in the same resolution after agent 9
+announced its return. Agent 9 restored the farm that tick. All 15 spot
+or delivery proposals offering coins went unfilled, while three barter
+trades supplied upkeep. All ten agents still collected at least four
+staples each year. [Ledger audit and limits](astra-interdependence.md).
+
 ## 2026-12-19 — A shared store covered crop loss without a direct gift
 
 **In Astra's seed-41 crop-loss continuation, a farmer with no warehouse
