@@ -22,6 +22,35 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-22 — Buyers brought the wood for a miner's shelter
+
+**In B2d one generalist obtained all eight wood for a shelter through
+stone sales, then gave customers access to the mountain.** Agent 7 started
+the shelter at (7,9) on tick 22, called buyers to the mine at 43, accepted
+offers from agents 4, 9, 1 and 3 for 2, 3, 2 and 1 wood at 46, 48, 49
+and 53, and contributed 2, 5 and 1 wood at 46, 50 and 53. The build
+record credits a single builder. Four other agents supplied the wood.
+
+Agent 7 mined 13 of 39 stone, accepted nine of ten trades, received all
+ten coins exchanged and finished with 14. It granted mining access to
+agents 4, 9, 1 and 5 at ticks 83–87. Agent 4 mined two stone at 85, used
+one for farm upkeep at 87 and filled agent 1's standalone wood-for-stone
+bid at 89 with the other. The mountain ended with zero stone. Agents 7
+and 3 supplied five upkeep deposits to the central market. No orders
+were posted through it.
+
+Both physical-delivery worlds recorded zero contract proposals, so this
+seed cannot establish an effect of restricting contract discovery. B2c's
+seven standalone four-coin stone bids all expired. Across 240 appearances
+in other agents' start-of-turn observations, 12 showed the observer had
+stone, all away from the deposit. Movement within a tick remained possible.
+
+Evidence from `runs/managed/astra-markets-{b2c,b2d}-20261222/seed-11/`,
+commit `7355ef0`, requested Astra 6.3 low, 120 ticks. See `run.jsonl`
+(observations, speech, mine, accept_trade, contribute, grant_access),
+`run-snapshot.json` (market_history, trades, tiles, contracts) and
+[experiment conditions](market-experiments.md).
+
 ## 2026-12-22 — A stone supplier traded across the map without a market
 
 **One generalist mined 15 of 41 stone and participated
