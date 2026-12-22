@@ -98,7 +98,7 @@ def load(state, site):
     used = sum((max(weight(t.give), weight(t.receive)) + weight(t.security))
                * (t.lots_remaining + t.reserved) for t in orders)
     for pile in state.item_piles.values():
-        if pile.payment_for and state.trades[pile.payment_for].market_id == site.id:
+        if pile.payment_for in state.trades and state.trades[pile.payment_for].market_id == site.id:
             used += RESOURCE_WEIGHTS[pile.item] * pile.quantity
     return {"reserved_weight": used, "orders_in_use": len(orders), "order_limit": ORDER_LIMIT}
 

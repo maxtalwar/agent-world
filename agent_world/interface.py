@@ -116,8 +116,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
     if state.config.economy_mode == "organic":
         visible_contracts = [
             contract.summary() for contract in state.contracts.values()
-            if not state.config.standing_orders or contract.counterparty_id == "open"
-            or agent.id in (contract.proposer_id, contract.counterparty_id, contract.buyer_id)
+            if contract.visible_to(agent, state.config)
         ]
     else:
         visible_contracts = [
@@ -203,6 +202,8 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
             "width": state.config.width,
             "height": state.config.height,
             "visible_radius": radius,
+            **({"physical_contracts": True} if state.config.physical_contracts else {}),
+            **({"local_contracts": True} if state.config.local_contracts else {}),
             "action_points_per_tick": state.config.action_points_per_tick,
             "objective_mode": getattr(state.config, "objective_mode", "neutral"),
             "economy_mode": getattr(state.config, "economy_mode", "baseline"),
@@ -312,7 +313,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         **({"payments_to_collect": [
             pile.public_summary() | {"position": {"x": pile.position.x, "y": pile.position.y}}
             for pile in state.item_piles.values() if pile.payment_for and pile.owner_id == agent.id
-        ]} if state.config.local_stalls or state.config.standing_orders else {}),
+        ]} if state.config.local_stalls or state.config.standing_orders or state.config.physical_contracts else {}),
         **(markets.observations(state, agent, {
             s.id: s for s in state.structures.values()
             if s.type == "market" and s.active and s.is_complete and _can_inspect_structure(agent, s)
@@ -754,6 +755,12 @@ def _render_static_context(world: dict[str, Any]) -> str:
             [
                 "",
                 "DELIVERY CONTRACTS:",
+                *(["- deliver_contract requires both parties on the same tile. Acceptance escrows payment without a meeting.",
+                   "- Remote default leaves forfeited collateral for buyer pick_up at the proposer location (payments_to_collect)."]
+                  if world.get("physical_contracts") else []),
+                *(["- Discover and accept proposals within visible radius of posted_at, the original posting tile. Parties retain accepted terms anywhere."]
+                  if world.get("local_contracts") else
+                  ["- Open proposals can be discovered and accepted anywhere."] if world.get("physical_contracts") else []),
                 "- propose_contract names an agent or open counterparty, give/payment bundles, an absolute deadline 1-20 ticks ahead, and optional proposer collateral; proposal moves nothing.",
                 "- accept_contract escrows the buyer's full payment and the proposer's collateral; deliver_contract settles one full delivery; missed deadlines return payment and forfeit collateral.",
                 "- each agent may have at most 3 unaccepted proposals and 5 active contracts as either party; unaccepted proposals expire after 5 ticks and may be cancelled by the proposer.",
@@ -1074,6 +1081,11 @@ def _recent_visible_events(state: WorldState, agent: Agent, radius: int) -> list
             local_public=state.config.economy_mode == "organic",
         ):
             continue
+        if state.config.local_contracts and event.data.get("contract"):
+            terms = event.data["contract"]
+            if terms.get("counterparty") != "open" and agent.id not in (
+                    terms.get("counterparty"), terms.get("proposer_id"), terms.get("buyer_id")):
+                continue
         if state.config.standing_orders and agent.id != event.actor_id and agent.id not in event.recipients:
             trade = event.data.get("trade") or event.data.get("commitment") or {}
             contract = event.data.get("contract") or {}
@@ -1136,7 +1148,7 @@ def _visible_market_history(state: WorldState, agent: Agent, radius: int) -> lis
         if agent.id in {transaction.get("seller_id"), transaction.get("buyer_id")}:
             visible.append(transaction)
             continue
-        if state.config.standing_orders:
+        if state.config.standing_orders or state.config.local_contracts:
             trade = state.trades.get(transaction.get("trade_id"))
             if trade and trade.to_agent != "any":
                 continue

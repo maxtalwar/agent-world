@@ -111,6 +111,8 @@ class WorldConfig:
     market_layout: str = "none"
     build_markets: bool = False
     supply_commitments: bool = False
+    physical_contracts: bool = False
+    local_contracts: bool = False
 
     def __post_init__(self) -> None:
         if self.world_revision not in {"current", "frontier-v6"}:
@@ -152,7 +154,8 @@ class WorldConfig:
         if (self.market_layout != "none" or self.build_markets or self.supply_commitments) and not self.standing_orders:
             raise ValueError("Markets and supply commitments require standing_orders")
         for name in ("practice_returns", "productive_sites", "recurring_inputs",
-                     "standing_orders", "build_markets", "supply_commitments"):
+                     "standing_orders", "build_markets", "supply_commitments",
+                     "physical_contracts", "local_contracts"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
             if getattr(self, name) and (self.world_revision != "current" or self.economy_mode != "organic"):
@@ -572,11 +575,22 @@ class DeliveryContract:
     proposal_expires_tick: int
     status: str = "proposed"
     buyer_id: str | None = None
+    posted_at: Position | None = None
+
+    def visible_to(self, agent: Agent, config: WorldConfig) -> bool:
+        if agent.id in (self.proposer_id, self.buyer_id):
+            return True
+        if config.local_contracts:
+            return (self.status == "proposed" and self.counterparty_id in ("open", agent.id)
+                    and self.posted_at is not None
+                    and agent.position.distance_to(self.posted_at) <= config.visible_radius)
+        return not config.standing_orders or self.counterparty_id in ("open", agent.id)
 
     def summary(self) -> dict[str, Any]:
         return {
             "id": self.id,
             "proposer_id": self.proposer_id,
+            **({"posted_at": {"x": self.posted_at.x, "y": self.posted_at.y}} if self.posted_at else {}),
             "counterparty": self.counterparty_id,
             "open": self.counterparty_id == "open",
             "buyer_id": self.buyer_id,

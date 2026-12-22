@@ -6,7 +6,7 @@ from unittest.mock import Mock, patch
 
 from agent_world.brain_factory import BrainSpec, create_brains
 
-from agent_world.interface import build_observation, build_static_context
+from agent_world.interface import build_dynamic_observation, build_observation, build_static_context
 from agent_world.markets import load
 from agent_world.models import Position, WorldConfig
 from agent_world.world import WorldEngine
@@ -195,3 +195,79 @@ class MarketTests(unittest.TestCase):
         self.assertEqual(obs["market_notes"][0]["sales_count"], 1)
         self.assertFalse(obs["open_trades"])
         json.dumps(self.engine.snapshot())
+
+    def propose(self, target="open"):
+        self.act(self.a, "propose_contract", counterparty=target, give={"wood": 1},
+                 receive={"stone": 1}, collateral={"wood": 1}, deadline_tick=7)
+
+    def test_remote_control_and_same_tile_settlement(self):
+        for physical in (False, True):
+            self.start(physical_contracts=physical, market_layout="central")
+            self.b.position = Position(0, 0)
+            self.propose()
+            self.assertEqual(len(self.see(self.b)["known_contracts"]), 1)
+            prompt = build_static_context(self.see(self.b)["world"])
+            self.assertEqual("deliver_contract requires both parties" in prompt, physical)
+            self.act(self.b, "accept_contract", contract_id="contract-1")
+            contract = self.state.contracts["contract-1"]
+            self.assertEqual(contract.status, "active")
+            self.act(self.a, "deliver_contract", contract_id=contract.id)
+            if physical:
+                self.assertEqual(contract.status, "active")
+                self.assertFalse(self.state.market_history)
+                self.assertEqual(self.a.inventory, Counter(wood=3))
+                self.assertEqual(self.b.inventory, Counter(stone=2, fiber=2))
+                self.b.position = self.a.position
+                self.act(self.a, "deliver_contract", contract_id=contract.id)
+            self.assertEqual(contract.status, "settled")
+            self.assertEqual(self.a.inventory, Counter(wood=3, stone=1))
+            self.assertEqual(self.b.inventory, Counter(stone=2, fiber=2, wood=1))
+            self.assertEqual(len(self.state.market_history), 1)
+
+    def test_local_posting_stays_put_and_parties_keep_terms(self):
+        for named in (False, True):
+            self.start(physical_contracts=True, local_contracts=True)
+            origin = self.a.position
+            self.propose(self.b.id if named else "open")
+            self.assertEqual(len(self.see(self.c)["known_contracts"]), int(not named))
+            self.a.position = self.b.position = Position(0, 0)
+            self.assertNotIn("contract-1", json.dumps(build_dynamic_observation(self.see(self.b))))
+            self.act(self.b, "accept_contract", contract_id="contract-1")
+            self.assertEqual(self.state.contracts["contract-1"].status, "proposed")
+            self.assertEqual(self.b.inventory["stone"], 3)
+            self.b.position = Position(origin.x + self.state.config.visible_radius, origin.y)
+            obs = self.see(self.b)
+            self.assertIn("posted_at", build_static_context(obs["world"]))
+            self.assertEqual(obs["known_contracts"][0]["posted_at"], {"x": origin.x, "y": origin.y})
+            self.act(self.b, "accept_contract", contract_id="contract-1")
+            self.b.position = Position(15, 15)
+            restored = pickle.loads(pickle.dumps(self.state))
+            for party in (self.a, self.b):
+                self.assertEqual(build_observation(restored, party.id)["known_contracts"][0]["status"], "active")
+            self.assertFalse(self.see(self.c)["known_contracts"])
+
+    def test_expiry_event_is_local(self):
+        self.start(local_contracts=True, physical_contracts=True)
+        self.b.position = Position(0, 0)
+        self.propose()
+        self.state.tick = 5
+        self.engine._settle_due_contracts()
+        self.assertIn("contract_expired", json.dumps(self.see(self.c)["recent_events"]))
+        self.assertNotIn("contract-1", json.dumps(build_dynamic_observation(self.see(self.b))))
+
+    def test_forfeiture_requires_physical_pickup(self):
+        self.start(physical_contracts=True, market_layout="central")
+        self.b.inventory = Counter(stone=1)
+        self.propose()
+        self.act(self.b, "accept_contract", contract_id="contract-1")
+        self.b.position = Position(0, 0)
+        self.state.tick = 7
+        self.engine._settle_due_contracts()
+        self.assertEqual(self.b.inventory, Counter(stone=1))
+        pile = self.see(self.b)["payments_to_collect"][0]
+        self.assertEqual(pile["payment_for"], "contract-1")
+        self.act(self.c, "pick_up", pile_id=pile["id"])
+        self.assertEqual(self.c.inventory["wood"], 0)
+        self.b.position = self.a.position
+        self.act(self.b, "pick_up", pile_id=pile["id"])
+        self.assertEqual(self.b.inventory["wood"], 1)

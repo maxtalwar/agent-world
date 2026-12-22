@@ -1542,6 +1542,7 @@ class WorldEngine:
             created_tick=self.state.tick,
             deadline_tick=deadline_tick,
             proposal_expires_tick=self.state.tick + 5,
+            posted_at=agent.position if self.state.config.local_contracts else None,
         )
         self.state.contracts[contract.id] = contract
         self.log_event(
@@ -1558,7 +1559,8 @@ class WorldEngine:
         self, agent: Agent, action: dict[str, Any], action_points: int
     ) -> int:
         contract = self.state.contracts.get(str(action.get("contract_id", "")))
-        if not isinstance(contract, DeliveryContract) or contract.status != "proposed":
+        if (not isinstance(contract, DeliveryContract) or contract.status != "proposed"
+                or (self.state.config.local_contracts and not contract.visible_to(agent, self.state.config))):
             self._invalid(agent, action, "Contract proposal is not open.")
             return action_points
         if contract.proposer_id == agent.id:
@@ -1623,6 +1625,9 @@ class WorldEngine:
         if buyer is None or not buyer.alive:
             self._invalid(agent, action, "Contract buyer is unavailable.")
             return action_points
+        if self.state.config.physical_contracts and buyer.position != agent.position:
+            self._invalid(agent, action, "Delivery requires both parties on the same tile.")
+            return action_points
         if self._missing(agent.inventory, contract.give):
             self._invalid(agent, action, "Proposer lacks the full delivery bundle.")
             return action_points
@@ -1647,7 +1652,7 @@ class WorldEngine:
             "buyer_id": buyer.id,
             "give": dict(contract.give),
             "receive": dict(contract.receive),
-            "market_scope": "global",
+            "market_scope": "local" if self.state.config.physical_contracts else "global",
             "position": asdict(agent.position),
         }
         self.state.market_history.append(transaction)
@@ -2469,7 +2474,8 @@ class WorldEngine:
                 )
             if agent.health <= 0:
                 agent.alive = False
-                if self.state.config.local_stalls or self.state.config.standing_orders:
+                if (self.state.config.local_stalls or self.state.config.standing_orders
+                        or self.state.config.physical_contracts):
                     for pile in self.state.item_piles.values():
                         if pile.payment_for and pile.owner_id == agent.id:
                             # Apply ordinary claimed-pile rules after the seller dies.
@@ -2670,6 +2676,7 @@ class WorldEngine:
             self.log_event(
                 "contract_expired",
                 actor_id=contract.proposer_id,
+                position=contract.posted_at,
                 message=f"{contract.id} expired without acceptance.",
                 data={"contract": contract.summary()},
                 scope="public",
@@ -2688,7 +2695,14 @@ class WorldEngine:
         )
         if contract.buyer_id:
             self._deliver_owned_items(contract.buyer_id, contract.receive, buyer_position)
-            self._deliver_owned_items(contract.buyer_id, contract.collateral, buyer_position)
+            # Forfeiture must not become a remote delivery channel.
+            if self.state.config.physical_contracts and proposer and buyer_position != proposer.position:
+                for item, quantity in contract.collateral.items():
+                    pile = self._create_item_pile(item, quantity, proposer.position, owner_id=contract.buyer_id)
+                    if buyer and buyer.alive:
+                        pile.payment_for = contract.id
+            else:
+                self._deliver_owned_items(contract.buyer_id, contract.collateral, buyer_position)
         contract.status = "defaulted"
         self.log_event(
             "contract_defaulted",
@@ -3321,7 +3335,8 @@ class WorldEngine:
         if config["market_layout"] == "none":
             del config["market_layout"]
         for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs",
-                     "standing_orders", "build_markets", "supply_commitments"):
+                     "standing_orders", "build_markets", "supply_commitments",
+                     "physical_contracts", "local_contracts"):
             if not config[name]:
                 del config[name]
         if not self._hidden_world():

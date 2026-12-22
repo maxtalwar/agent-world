@@ -1,6 +1,6 @@
 # Local markets and supply commitments
 
-These are optional laboratory conditions for current organic worlds. All five
+These are optional laboratory conditions for current organic worlds. All seven
 examples use seed 11, Astra 6.3 low, generalists, local stalls, practice returns,
 productive sites and recurring inputs. They leave the objectives, survival
 mechanics and starting occupations alone. No currency, price schedule or
@@ -11,6 +11,8 @@ trading role is assigned.
 | `markets-b1.example.json` | interdependence example | Do discoverable funded buy and sell orders change completed trade and repeat supply? |
 | `markets-b2a.example.json` | B1 plus a prebuilt central market | Do agents concentrate business and keep a common site open? |
 | `markets-b2b.example.json` | B1 plus construction, no initial market | Will anyone invest, contribute, maintain or restrict access? |
+| `markets-b2c.example.json` | B2a plus physical delivery | Will requiring a meeting shift trade toward the central market? |
+| `markets-b2d.example.json` | B2c plus local contract discovery | Can agents find counterparties and sustain exchange locally? |
 | `markets-b3.example.json` | B2a plus reservations | Does having a guaranteed buyer lead to production after agreement? |
 | `markets-b4.example.json` | Combined regional exploration | Do terms differ between places, and do agents move goods between them? |
 
@@ -86,6 +88,23 @@ Closure or access changes leave delivery and collection available. Success
 returns collateral. Default returns payment and awards collateral to the
 buyer. Both parties can request `cancel_commitment` to unwind the agreement.
 Death of either party voids it and returns deposits to their original owners.
+
+## Physical delivery and local discovery
+
+B2c and B2d use B2a's prebuilt central market and existing delivery contracts.
+With `physical_contracts`, acceptance still locks payment and collateral.
+Only the proposer can deliver, and both parties must occupy the same tile at
+execution. A failed attempt leaves the agreement active until its deadline.
+Default refunds the payment. If the parties are apart, the buyer collects
+forfeited collateral at the proposer's location through protected pickup.
+
+B2c retains global open proposals. B2d adds `local_contracts`. Agents can
+discover and accept a proposal within sight (two tiles in this experiment)
+of its fixed posting position. Named offers are restricted to the named
+recipient. Both parties retain their accepted terms anywhere. Other agents
+can witness local public events. Speech, ledger messages and the separate
+public order notice radius are unchanged. Compare settlement, defaults,
+travel and central market use across B2a, B2c and B2d.
 
 ## Reading results
 

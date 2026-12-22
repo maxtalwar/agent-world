@@ -1,0 +1,38 @@
+{
+  "schema_version": 1,
+  "run_id": "markets-b2c-example",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Do same-tile deliveries shift commerce toward the central market with global contract discovery?",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11
+  ],
+  "world": {
+    "overrides": {
+      "local_stalls": true,
+      "practice_returns": true,
+      "productive_sites": true,
+      "recurring_inputs": true,
+      "standing_orders": true,
+      "market_layout": "central",
+      "physical_contracts": true,
+      "local_contracts": false
+    }
+  },
+  "runtime": {
+    "ticks": 120,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    },
+    "quota_wait_hours": 24
+  },
+  "harness": {
+    "startup_health_check_tick": 5
+  }
+}
