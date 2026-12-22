@@ -1,0 +1,41 @@
+{
+  "schema_version": 1,
+  "run_id": "markets-b4-example",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Do separate local markets develop different terms and intermediaries?",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11
+  ],
+  "world": {
+    "overrides": {
+      "local_stalls": true,
+      "practice_returns": true,
+      "productive_sites": true,
+      "recurring_inputs": true,
+      "standing_orders": true,
+      "market_layout": "regional",
+      "supply_commitments": true,
+      "build_markets": true
+    },
+    "width": 32,
+    "height": 32
+  },
+  "runtime": {
+    "ticks": 240,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    },
+    "quota_wait_hours": 24,
+    "agents": 30
+  },
+  "harness": {
+    "startup_health_check_tick": 5
+  }
+}

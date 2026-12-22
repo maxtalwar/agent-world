@@ -10,6 +10,7 @@ import math
 import random
 from typing import Any, Iterable
 
+from agent_world import markets
 from agent_world.action_contract import action_shape_error
 from agent_world.models import (
     Agent,
@@ -112,6 +113,8 @@ class WorldEngine:
         tiles = build_standard_tiles(config)
         state = WorldState(config=config, tick=0, tiles=tiles)
         engine = cls(state)
+        if config.market_layout != "none":
+            markets.seed_markets(state)
         for index, name in enumerate(agent_names or []):
             engine.spawn_agent(name=name, agent_id=f"agent-{index + 1}")
         if config.economy_mode == "organic" and config.town_ledger_seed_mode == "demo":
@@ -466,6 +469,8 @@ class WorldEngine:
             "publish_rule": self._action_publish_rule,
             "record_agreement": self._action_record_agreement,
         }
+        if self.state.config.standing_orders and action_type in markets.PARAMETERS:
+            return markets.Market(self).act(agent, action, action_points)
         handler = handlers.get(action_type)
         if handler is None:
             self._invalid(agent, action, f"Unknown action type: {action_type}")
@@ -954,7 +959,8 @@ class WorldEngine:
             )
             return action_points - 1
         if pile.payment_for and pile.owner_id != agent.id:
-            self._invalid(agent, action, "Only the seller can collect this payment.")
+            self._invalid(agent, action, "Only the owner can collect this deposit." if self.state.config.standing_orders
+                          else "Only the seller can collect this payment.")
             return action_points - 1
         quantity = self._bounded_quantity(action.get("quantity"), default=pile.quantity, maximum=pile.quantity)
         if not agent.can_carry(pile.item, quantity):
@@ -1285,6 +1291,11 @@ class WorldEngine:
         if trade.to_agent not in {"any", agent.id}:
             self._invalid(agent, action, "Only the trade recipient can accept this offer.")
             return action_points
+        if trade.side:
+            error = markets.Market(self).fill(trade, agent, action.get("lots", 1))
+            if error:
+                self._invalid(agent, action, error)
+            return action_points
         offerer = self.state.agents.get(trade.from_agent)
         if offerer is None or not offerer.alive:
             self._invalid(agent, action, "Trade offerer is unavailable.")
@@ -1379,7 +1390,7 @@ class WorldEngine:
             self._invalid(agent, action, "Only the trade recipient can reject this offer.")
             return action_points
         self._return_trade_escrow(trade)
-        trade.status = "rejected"
+        trade.status = "reserved" if trade.reserved else "rejected"
         self.log_event(
             "reject_trade",
             actor_id=agent.id,
@@ -1841,6 +1852,9 @@ class WorldEngine:
         if recipe.required_terrain and tile.terrain not in recipe.required_terrain:
             self._invalid(agent, action, f"Building {structure_type} requires terrain: {', '.join(recipe.required_terrain)}.")
             return action_points - recipe.action_points
+        if structure_type == "market" and any(self.state.structures[sid].type == "market" for sid in tile.structure_ids):
+            self._invalid(agent, action, "A market already exists here.")
+            return action_points - recipe.action_points
         if structure_type == "farm_plot" and any(self.state.structures[sid].type == "farm_plot" for sid in tile.structure_ids):
             contention = self._structure_started_this_tick(agent, agent.position, "farm_plot")
             self._invalid(
@@ -1892,7 +1906,8 @@ class WorldEngine:
             type=structure_type,
             position=agent.position,
             owner_id=owner_id,
-            capacity=structure_capacity_for_mode(structure_type, self.state.config.economy_mode),
+            capacity=(markets.CAPACITY if structure_type == "market" else
+                      structure_capacity_for_mode(structure_type, self.state.config.economy_mode)),
             status="under_construction",
             remaining_inputs=Counter(recipe.inputs),
             uses_per_tick=uses_per_tick,
@@ -1902,6 +1917,11 @@ class WorldEngine:
             last_upkeep_tick=self.state.tick,
             upkeep_cycle=UPKEEP_CYCLES.get(structure_type, ()) if self.state.config.recurring_inputs else (),
         )
+        if structure_type == "market":
+            structure.public_access = True
+            structure.upkeep_cycle = markets.UPKEEP
+            structure.upkeep = Counter(wood=1)
+            structure.upkeep_interval = 15
         self.state.structures[structure.id] = structure
         tile.structure_ids.append(structure.id)
         if tile.claimed_by is None:
@@ -1968,6 +1988,9 @@ class WorldEngine:
         if not self._controls_owner(agent, structure.owner_id):
             self._invalid(agent, action, "Only the structure owner can set its access fee.")
             return action_points
+        if structure.type == "market" and action.get("fee"):
+            self._invalid(agent, action, "Markets do not charge fees.")
+            return action_points
         structure.access_fee = self._counter_from_mapping(action.get("fee", {}))
         if "public" in action:
             structure.public_access = self._as_bool(action.get("public"))
@@ -2020,7 +2043,8 @@ class WorldEngine:
         if structure is None or structure.position != agent.position or not structure.is_complete:
             self._invalid(agent, action, "A completed structure on the current tile is required.")
             return action_points - 1
-        if not (self._controls_owner(agent, structure.owner_id) or agent.id in structure.contributors):
+        if not (self._controls_owner(agent, structure.owner_id) or agent.id in structure.contributors
+                or (structure.type == "market" and self._can_access_structure(agent, structure))):
             self._invalid(agent, action, "Only owners or contributors can maintain this structure.")
             return action_points - 1
         offered = self._counter_from_mapping(action.get("items", {}))
@@ -2445,7 +2469,7 @@ class WorldEngine:
                 )
             if agent.health <= 0:
                 agent.alive = False
-                if self.state.config.local_stalls:
+                if self.state.config.local_stalls or self.state.config.standing_orders:
                     for pile in self.state.item_piles.values():
                         if pile.payment_for and pile.owner_id == agent.id:
                             # Apply ordinary claimed-pile rules after the seller dies.
@@ -2525,8 +2549,11 @@ class WorldEngine:
                     )
 
     def _expire_trades(self) -> None:
+        if self.state.config.supply_commitments:
+            markets.Market(self).expire()
         for trade in self.state.trades.values():
-            if trade.status == "open" and trade.expires_tick <= self.state.tick:
+            if trade.status == "open" and (trade.expires_tick <= self.state.tick or
+                                           (trade.side and not self.state.agents[trade.from_agent].alive)):
                 self._return_trade_escrow(trade)
                 trade.status = "expired"
                 self.log_event(
@@ -2718,6 +2745,11 @@ class WorldEngine:
             return
         items = Counter({item: quantity * trade.lots_remaining for item, quantity in trade.give.items()})
         offerer = self.state.agents.get(trade.from_agent)
+        if trade.side:
+            markets.Market(self).release(trade, offerer, items)
+            trade.lots_remaining = 0
+            trade.escrow_released = not trade.reserved
+            return
         if self.state.config.economy_mode == "organic" and trade.escrow_position is not None:
             # Organic offers are physical stalls/caches. Unfilled inventory is
             # returned to hand only if the owner is still at the stall;
@@ -3005,12 +3037,18 @@ class WorldEngine:
         return max(0, (agent.carry_capacity - agent.inventory_weight()) // weight)
 
     def _recipes(self):
-        return recipes_for_mode(
+        recipes = recipes_for_mode(
             self.state.config.economy_mode, self.state.config.world_variant, self.state.config.investment_mode
         )
+        if self.state.config.build_markets:
+            recipes["market"] = markets.MARKET_RECIPE
+        return recipes
 
     def _structure_types(self) -> set[str]:
-        return structure_types_for_variant(self.state.config.world_variant)
+        types = structure_types_for_variant(self.state.config.world_variant)
+        if self.state.config.build_markets:
+            types.add("market")
+        return types
 
     def _frontier(self) -> bool:
         return self.state.config.world_variant == "frontier"
@@ -3269,6 +3307,8 @@ class WorldEngine:
             "trades": {tid: trade.summary() for tid, trade in self.state.trades.items()},
             "contracts": {cid: contract.summary() for cid, contract in self.state.contracts.items()},
             "market_history": list(self.state.market_history),
+            **({"supply_commitments": {k: asdict(c) for k, c in self.state.commitments.items()},
+                "market_notes": copy.deepcopy(self.state.market_notes)} if self.state.config.standing_orders else {}),
             "groups": {gid: group.summary() for gid, group in self.state.groups.items()},
             "diagnostics": {
                 "build_readiness": self._build_readiness(),
@@ -3278,7 +3318,10 @@ class WorldEngine:
 
     def _config_snapshot(self) -> dict[str, Any]:
         config = asdict(self.state.config)
-        for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs"):
+        if config["market_layout"] == "none":
+            del config["market_layout"]
+        for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs",
+                     "standing_orders", "build_markets", "supply_commitments"):
             if not config[name]:
                 del config[name]
         if not self._hidden_world():
@@ -3336,7 +3379,7 @@ class WorldEngine:
                 energy_ok = agent.needs.energy >= recipe.energy
                 claim_ok = not tile.claimed_by or self._controls_owner(agent, tile.claimed_by) or self._has_access_grant(agent, tile.access)
                 duplicate_ok = not (
-                    structure_type in {"farm_plot", "well"}
+                    structure_type in {"farm_plot", "well", "market"}
                     and any(self.state.structures[sid].type == structure_type for sid in tile.structure_ids)
                 )
                 if not missing and terrain_ok and energy_ok and claim_ok and duplicate_ok:

@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "run_id": "markets-b3-example",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Do funded reservations support production before delivery?",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11
+  ],
+  "world": {
+    "overrides": {
+      "local_stalls": true,
+      "practice_returns": true,
+      "productive_sites": true,
+      "recurring_inputs": true,
+      "standing_orders": true,
+      "market_layout": "central",
+      "supply_commitments": true
+    }
+  },
+  "runtime": {
+    "ticks": 120,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    },
+    "quota_wait_hours": 24
+  },
+  "harness": {
+    "startup_health_check_tick": 5
+  }
+}

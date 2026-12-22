@@ -228,6 +228,9 @@ adds three independent organic-world overrides, all off by default.
 rotates the materials required for upkeep. See the
 [mechanics and offline checks](interdependence.md#implemented-production-experiment).
 
+See [local market experiments](market-experiments.md) for the B1 through B4
+configs, public order books, optional construction and supply reservations.
+
 ### `runtime`
 
 - `ticks` is the total target tick, including after resume.

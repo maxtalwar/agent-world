@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from agent_world import markets
 from agent_world.event_index import event_index
 from agent_world.hidden_world import HIDDEN_FACT_HINT_MODES, PLAIN_SEASON_MODES, SHOCK_MODES, SOIL_MODES, active_shock
 from agent_world.observation_policy import apply_history_policy
@@ -76,6 +77,8 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                 include_inventory=_can_inspect_structure(agent, state.structures[structure_id])
             )
             | {"access_granted": _can_inspect_structure(agent, state.structures[structure_id])}
+            | (markets.load(state, state.structures[structure_id])
+               if state.structures[structure_id].type == "market" else {})
             for structure_id in tile.structure_ids
         ]
         agents_here = [
@@ -111,7 +114,11 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         if trade.status == "open" and _trade_visible_to_agent(state, agent, trade, radius)
     ]
     if state.config.economy_mode == "organic":
-        visible_contracts = [contract.summary() for contract in state.contracts.values()]
+        visible_contracts = [
+            contract.summary() for contract in state.contracts.values()
+            if not state.config.standing_orders or contract.counterparty_id == "open"
+            or agent.id in (contract.proposer_id, contract.counterparty_id, contract.buyer_id)
+        ]
     else:
         visible_contracts = [
             contract.summary()
@@ -123,6 +130,8 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         getattr(state.config, "world_variant", "classic"),
         getattr(state.config, "investment_mode", "off"),
     )
+    if state.config.build_markets:
+        effective_recipes["market"] = markets.MARKET_RECIPE
     mechanics = MECHANICS_SUMMARY
     if state.config.economy_mode != "organic":
         mechanics = {
@@ -152,6 +161,9 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         action for action in action_schema_for_transfers(state.config.transfer_kind_mode)
         if action.get("type") not in schema_disabled_actions
     ]
+    if state.config.standing_orders:
+        valid_actions.extend(markets.actions(state.config.supply_commitments))
+        valid_actions = [markets.with_lots(a) for a in valid_actions]
     feedback_mode = getattr(state.config, "action_feedback_mode", "baseline")
     recent_events = _recent_visible_events(state, agent, radius)
     if feedback_mode in {"minimal", "none"}:
@@ -224,6 +236,10 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                 else "engine_settlement"
             ),
             **({"trade_notice_radius": state.config.trade_notice_radius} if state.config.trade_notice_radius else {}),
+            **({"standing_orders": True, "supply_commitments": state.config.supply_commitments,
+                "market_layout": state.config.market_layout, "build_markets": state.config.build_markets,
+                "order_radius": max(radius, state.config.trade_notice_radius or 8)}
+               if state.config.standing_orders else {}),
             "market_information": "local" if state.config.economy_mode == "organic" else "treatment_default",
             "disabled_actions": sorted(disabled_actions),
             "reserve_scale": {
@@ -296,7 +312,12 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
         **({"payments_to_collect": [
             pile.public_summary() | {"position": {"x": pile.position.x, "y": pile.position.y}}
             for pile in state.item_piles.values() if pile.payment_for and pile.owner_id == agent.id
-        ]} if state.config.local_stalls else {}),
+        ]} if state.config.local_stalls or state.config.standing_orders else {}),
+        **(markets.observations(state, agent, {
+            s.id: s for s in state.structures.values()
+            if s.type == "market" and s.active and s.is_complete and _can_inspect_structure(agent, s)
+            and agent.position.distance_to(s.position) <= radius
+        }) if state.config.standing_orders else {}),
         "market_history": _visible_market_history(state, agent, radius)[-12:],
         "known_contracts": visible_contracts,
         **(
@@ -634,7 +655,10 @@ def _render_static_context(world: dict[str, Any]) -> str:
     structure_names = [
         name for name, recipe in world_recipes.items() if not recipe.get("outputs")
     ]
-    for action in action_schema_for_transfers(world.get("transfer_kind_mode", "self_declared")):
+    schema = action_schema_for_transfers(world.get("transfer_kind_mode", "self_declared"))
+    if world.get("standing_orders"):
+        schema = [markets.with_lots(a) for a in schema] + list(markets.actions(world["supply_commitments"]))
+    for action in schema:
         if ledger_output_mode == "disabled" and action.get("type") == "post_ledger_note":
             continue
         if action.get("type") in disabled_actions:
@@ -700,13 +724,15 @@ def _render_static_context(world: dict[str, Any]) -> str:
             name + " " + "/".join(cycle) for name, cycle in UPKEEP_CYCLES.items()
             if name in world.get("recipes", {})
         ))
+    if world.get("standing_orders"):
+        lines.extend(markets.instructions(world))
     stalls = world.get("trade_settlement") == "local_stall"
     physical = stalls or world.get("trade_settlement") == "physical_meeting_at_escrow_position"
     if physical:
         lines.extend(
             [
                 "",
-                "PHYSICAL EXCHANGE:",
+                "PHYSICAL EXCHANGE (offer_trade):" if world.get("standing_orders") else "PHYSICAL EXCHANGE:",
                 *([
                     "- Offer give-items are deposited here for all lots. The seller may leave.",
                     "- accept_trade buys one lot at escrow_position. Bring receive and make room for give after payment.",
@@ -825,6 +851,10 @@ def _slim_market_transaction(item: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "tick",
         "trade_id",
+        "market_id",
+        "side",
+        "lots",
+        "commitment_id",
         "contract_id",
         "seller_id",
         "buyer_id",
@@ -1044,6 +1074,15 @@ def _recent_visible_events(state: WorldState, agent: Agent, radius: int) -> list
             local_public=state.config.economy_mode == "organic",
         ):
             continue
+        if state.config.standing_orders and agent.id != event.actor_id and agent.id not in event.recipients:
+            trade = event.data.get("trade") or event.data.get("commitment") or {}
+            contract = event.data.get("contract") or {}
+            if (trade.get("to_agent", "any") != "any" or event.type == "gift"
+                    or contract.get("counterparty", "open") != "open"):
+                continue
+            site = state.structures.get(trade.get("market_id"))
+            if site and not _can_inspect_structure(agent, site):
+                continue
         visible.append(event.to_dict())
         if len(visible) >= limit:
             break
@@ -1060,7 +1099,9 @@ def _can_inspect_structure(agent: Agent, structure: Any) -> bool:
 
 def _trade_listing(state: WorldState, agent: Agent, trade: Any) -> dict[str, Any]:
     listing = trade.summary()
-    if state.config.local_stalls and agent.id != trade.from_agent:
+    if trade.side:
+        listing.update(markets.order_record(trade))
+    if (state.config.local_stalls or trade.side) and agent.id != trade.from_agent:
         listing["distance_to_stall"] = agent.position.distance_to(trade.escrow_position)
         listing["missing_payment"] = dict(Counter(trade.receive) - agent.inventory)
         weight = agent.exchange_weight(trade.receive, trade.give)
@@ -1075,6 +1116,12 @@ def _trade_visible_to_agent(state: WorldState, agent: Agent, trade: Any, radius:
         return False
     if getattr(trade, "market_scope", "local") == "global":
         return True
+    if trade.side:
+        if trade.market_id:
+            site = state.structures[trade.market_id]
+            if not site.active or not _can_inspect_structure(agent, site):
+                return False
+        return agent.position.distance_to(trade.escrow_position) <= markets.notice_radius(state, trade)
     offerer = state.agents.get(trade.from_agent)
     location = getattr(trade, "escrow_position", None) or (offerer.position if offerer is not None else None)
     return location is not None and agent.position.distance_to(location) <= max(radius, state.config.trade_notice_radius)
@@ -1089,6 +1136,16 @@ def _visible_market_history(state: WorldState, agent: Agent, radius: int) -> lis
         if agent.id in {transaction.get("seller_id"), transaction.get("buyer_id")}:
             visible.append(transaction)
             continue
+        if state.config.standing_orders:
+            trade = state.trades.get(transaction.get("trade_id"))
+            if trade and trade.to_agent != "any":
+                continue
+            contract = state.contracts.get(transaction.get("contract_id"))
+            if contract and contract.counterparty_id != "open":
+                continue
+            site = state.structures.get(transaction.get("market_id"))
+            if site and not _can_inspect_structure(agent, site):
+                continue
         position = transaction.get("position")
         if not isinstance(position, dict):
             continue

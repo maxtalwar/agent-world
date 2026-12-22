@@ -107,6 +107,10 @@ class WorldConfig:
     practice_returns: bool = False
     productive_sites: bool = False
     recurring_inputs: bool = False
+    standing_orders: bool = False
+    market_layout: str = "none"
+    build_markets: bool = False
+    supply_commitments: bool = False
 
     def __post_init__(self) -> None:
         if self.world_revision not in {"current", "frontier-v6"}:
@@ -143,7 +147,12 @@ class WorldConfig:
             raise ValueError("specialization_mode must be generalists or specialists")
         if self.economy_mode not in {"baseline", "commerce", "organic"}:
             raise ValueError("economy_mode must be baseline, commerce, or organic")
-        for name in ("practice_returns", "productive_sites", "recurring_inputs"):
+        if self.market_layout not in ("none", "central", "regional"):
+            raise ValueError("market_layout must be none, central or regional")
+        if (self.market_layout != "none" or self.build_markets or self.supply_commitments) and not self.standing_orders:
+            raise ValueError("Markets and supply commitments require standing_orders")
+        for name in ("practice_returns", "productive_sites", "recurring_inputs",
+                     "standing_orders", "build_markets", "supply_commitments"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
             if getattr(self, name) and (self.world_revision != "current" or self.economy_mode != "organic"):
@@ -474,6 +483,10 @@ class TradeOffer:
     accepted_count: int = 0
     # Organic exchange always requires the buyer at the deposit site.
     escrow_position: Position | None = None
+    side: str | None = None
+    market_id: str | None = None
+    security: Counter[str] = field(default_factory=Counter)
+    reserved: int = 0
 
     def summary(self) -> dict[str, Any]:
         return {
@@ -489,7 +502,9 @@ class TradeOffer:
             "expires_tick": self.expires_tick,
             "status": self.status,
             "market_scope": self.market_scope,
-            "standing": self.lots_total > 1,
+            "standing": bool(self.side) or self.lots_total > 1,
+            **({"side": self.side, "market_id": self.market_id, "reserved": self.reserved,
+                "collateral_per_lot": dict(self.security)} if self.side else {}),
             "lots_total": self.lots_total,
             "lots_remaining": self.lots_remaining,
             "accepted_count": self.accepted_count,
@@ -497,6 +512,19 @@ class TradeOffer:
             if self.escrow_position is None
             else {"x": self.escrow_position.x, "y": self.escrow_position.y},
         }
+
+
+@dataclass
+class SupplyCommitment:
+    id: str
+    trade_id: str
+    supplier: str
+    lots: int
+    created_tick: int
+    deadline_tick: int
+    status: str = "active"
+    resolved_tick: int | None = None
+    cancel_requested_by: str | None = None
 
 
 @dataclass
@@ -662,6 +690,8 @@ class WorldState:
     next_group_id: int = 1
     build_ready_ever: set[str] = field(default_factory=set)
     capacity_samples: list[dict[str, int]] = field(default_factory=list)
+    commitments: dict[str, SupplyCommitment] = field(default_factory=dict)
+    market_notes: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def tile_at(self, position: Position) -> Tile:
         return self.tiles[position.y][position.x]

@@ -24,6 +24,7 @@ from agent_world.brain_boundary import (
 )
 from agent_world.brain_runtime import BrainRuntime
 from agent_world.claude_brain import ClaudeBrain
+from agent_world import markets
 from agent_world.codex_brain import CodexBrain, _codex_agent_decision_schema
 from agent_world.cursor_brain import CursorBrain
 from agent_world.openrouter_brain import OpenRouterBrain
@@ -560,6 +561,11 @@ def create_population_brains(
                 action_limit=getattr(engine, "_codex_action_max_items", 4),
                 ledger_mode=engine.state.config.town_ledger_output_mode == "message",
             )
+            if engine.state.config.standing_orders:
+                items = kwargs["decision_schema"]["properties"]["actions"]["items"]
+                items["properties"]["type"]["enum"].extend(
+                    action["type"] for action in markets.actions(engine.state.config.supply_commitments)
+                )
         if spec.type == "codex" and engine.state.config.world_revision == "frontier-v6":
             from agent_world.world_revisions.frontier_v6.codex_schema import CODEX_AGENT_DECISION_SCHEMA
             kwargs["decision_schema"] = CODEX_AGENT_DECISION_SCHEMA
