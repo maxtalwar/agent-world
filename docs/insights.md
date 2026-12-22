@@ -22,6 +22,33 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-22 — A stone supplier traded across the map without a market
+
+**One generalist mined 15 of 41 stone and participated
+in 20 of 29 settlements in a world where nobody started a market building.**
+In B2b, agent 5 exchanged ten stone (six for coins, four for preserved food).
+It earned 20 coins from stone and four from fiber, spent 24 on preserved
+food, wood and fiber, and finished with its initial four. At ticks 74–77
+it sought replacement tool materials and bought wood and fiber. It crafted
+a tool at 81. This is repeated monetary use of an endowed item. The engine
+gave everyone four coins at spawn.
+
+All 29 B2b settlements used pre-existing delivery contracts. Replaying spawn
+and move events in ledger order places the parties on different tiles for
+27 of 29 B2b deliveries, 14 of 14 in B1 and four of four in B2a. Open
+contracts are visible worldwide and delivery checks inventory and capacity
+without requiring travel. All five new public orders across these worlds
+were bids for stone. None filled. The central B2a site even received three
+maintenance contributions. This comparison cannot separate preference for
+contracts from their advantage in visibility and transport.
+
+Evidence from seed 11, 120 ticks, ten generalists each, commit `8152ee9`,
+requested Astra 6.3 low. See `runs/managed/astra-markets-{b1,b2a,b2b}-20261222/seed-11/`
+in each case, especially `run.jsonl` (mine, agent_response, move and
+contract_settled), `run-snapshot.json` (trades and market_history) and
+`run-report.md`. See [market conditions](market-experiments.md) and
+[the previous interdependence run](astra-interdependence.md).
+
 ## 2026-12-21 — A canceled order hid an attempt to earn coins
 
 **In Astra's seed-11 interdependence run, a supplier mined stone to earn
