@@ -59,7 +59,8 @@ def instructions(world):
         ])
     if world["supply_commitments"]:
         lines.extend([
-            "- reserve_order locks buy lots through their expiry tick, up to 3 active commitments. Required collateral must be deposited on site per lot.",
+            "- reserve_order can lock visible buy lots before you have the goods. Payment stays funded through expiry. Up to 3 active commitments.",
+            "- Orders without collateral can be reserved within notice range. Required collateral must be deposited on site per lot.",
             "- deliver_order brings all promised goods to the order tile for payment and collateral. Missed deadlines return payment and award collateral to the buyer.",
             "- cancel_commitment requires both parties to issue it. Mutual cancellation returns deposits. Active terms are in active_commitments.",
         ])

@@ -1810,7 +1810,7 @@ def _trial_flags(
             checks[field.name] = (config.get(field.name), recipe.defaults()[field.name])
     for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs",
                  "standing_orders", "market_layout", "build_markets", "supply_commitments",
-                 "physical_contracts", "local_contracts"):
+                 "physical_contracts", "local_contracts", "regional_sites"):
         default = WorldConfig.__dataclass_fields__[name].default
         checks[name] = (config.get(name, default), recipe.defaults().get(name, default))
     for name, (actual, wanted) in checks.items():

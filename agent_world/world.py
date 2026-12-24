@@ -3336,7 +3336,7 @@ class WorldEngine:
             del config["market_layout"]
         for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs",
                      "standing_orders", "build_markets", "supply_commitments",
-                     "physical_contracts", "local_contracts"):
+                     "physical_contracts", "local_contracts", "regional_sites"):
             if not config[name]:
                 del config[name]
         if not self._hidden_world():

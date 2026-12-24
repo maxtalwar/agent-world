@@ -219,17 +219,41 @@ def build_standard_tiles(config: WorldConfig) -> list[list[Tile]]:
 
 
 def _concentrate_sites(tiles: list[list[Tile]], config: WorldConfig) -> None:
-    """Cluster productive sites near the central shore without adding wild stock."""
+    """Concentrate existing stock and bonuses around one shore or separate regions."""
     center = Position(config.width // 2, config.height // 2)
     positions = [Position(x, y) for y, row in enumerate(tiles) for x in range(len(row))]
     shore = min((p for p in positions if tiles[p.y][p.x].terrain == "water"),
                 key=lambda p: p.distance_to(center))
     count = 2 * (config.width // 16) ** 2
+    # Keep terrain, spawn anchors and the number of yield bonuses unchanged.
+    anchors = {}
+    if config.regional_sites:
+        w, h = config.width, config.height
+        anchors = {
+            "forest": Position(w // 4, h // 4),
+            "mountain": Position(3 * w // 4, h // 4),
+            "plains": Position(11 * w // 16, 11 * h // 16),
+        }
+        # Move fish between reachable shoreline tiles. A water tile normally
+        # starts with one food, so it cannot donate while retaining one.
+        coast = Position(w // 16, 11 * h // 16)
+        fishing = sorted(
+            (p for p in positions if tiles[p.y][p.x].terrain == "water"
+             and any(0 <= x < w and 0 <= y < h and TERRAIN_RULES[tiles[y][x].terrain].passable
+                     for x, y in ((p.x - 1, p.y), (p.x + 1, p.y), (p.x, p.y - 1), (p.x, p.y + 1)))),
+            key=coast.distance_to,
+        )
+        n = min(count, len(fishing) // 2)
+        for dest, source in zip(fishing[:n], reversed(fishing)):
+            donor = tiles[source.y][source.x].resources
+            tiles[dest.y][dest.x].resources["food"] += donor["food"]
+            donor["food"] = 0
     for terrain, goods in (("plains", ("farm",)), ("plains", ("fiber",)),
                            ("forest", ("wood",)), ("mountain", ("stone", "ore"))):
+        anchor = anchors.get(terrain, shore)
         places = sorted(
             (p for p in positions if tiles[p.y][p.x].terrain == terrain and not tiles[p.y][p.x].site_bonus),
-            key=lambda p: (p.distance_to(shore), _stable_noise(p.x, p.y, config.seed, 53)),
+            key=lambda p: (p.distance_to(anchor), _stable_noise(p.x, p.y, config.seed, 53)),
         )
         for p in places[:count]:
             tile = tiles[p.y][p.x]

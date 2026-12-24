@@ -106,6 +106,7 @@ class WorldConfig:
     trade_notice_radius: int = 0
     practice_returns: bool = False
     productive_sites: bool = False
+    regional_sites: bool = False
     recurring_inputs: bool = False
     standing_orders: bool = False
     market_layout: str = "none"
@@ -149,13 +150,15 @@ class WorldConfig:
             raise ValueError("specialization_mode must be generalists or specialists")
         if self.economy_mode not in {"baseline", "commerce", "organic"}:
             raise ValueError("economy_mode must be baseline, commerce, or organic")
+        if self.regional_sites and not self.productive_sites:
+            raise ValueError("regional_sites requires productive_sites")
         if self.market_layout not in ("none", "central", "regional"):
             raise ValueError("market_layout must be none, central or regional")
         if (self.market_layout != "none" or self.build_markets or self.supply_commitments) and not self.standing_orders:
             raise ValueError("Markets and supply commitments require standing_orders")
         for name in ("practice_returns", "productive_sites", "recurring_inputs",
                      "standing_orders", "build_markets", "supply_commitments",
-                     "physical_contracts", "local_contracts"):
+                     "physical_contracts", "local_contracts", "regional_sites"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
             if getattr(self, name) and (self.world_revision != "current" or self.economy_mode != "organic"):

@@ -3,7 +3,7 @@
   "run_id": "markets-b3-example",
   "kind": "experiment",
   "recipe": "participant-v9",
-  "question": "Do funded reservations support production before delivery?",
+  "question": "Do funded reservations lead to production after agreement and delivery at the order site?",
   "model": {
     "brain": "codex",
     "id": "gpt-6.3-astra",
@@ -20,6 +20,8 @@
       "recurring_inputs": true,
       "standing_orders": true,
       "market_layout": "central",
+      "physical_contracts": true,
+      "local_contracts": true,
       "supply_commitments": true
     }
   },

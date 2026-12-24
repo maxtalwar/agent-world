@@ -1,0 +1,40 @@
+{
+  "schema_version": 1,
+  "run_id": "markets-b3b-example",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Do separated productive sites foster recurring supply and exchange between regions under funded reservations?",
+  "model": {
+    "brain": "codex",
+    "id": "gpt-6.3-astra",
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11
+  ],
+  "world": {
+    "overrides": {
+      "local_stalls": true,
+      "practice_returns": true,
+      "productive_sites": true,
+      "recurring_inputs": true,
+      "standing_orders": true,
+      "market_layout": "central",
+      "physical_contracts": true,
+      "local_contracts": true,
+      "supply_commitments": true,
+      "regional_sites": true
+    }
+  },
+  "runtime": {
+    "ticks": 120,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 10
+    },
+    "quota_wait_hours": 24
+  },
+  "harness": {
+    "startup_health_check_tick": 5
+  }
+}

@@ -2,11 +2,14 @@ import json
 import pickle
 import unittest
 from collections import Counter
+from dataclasses import replace
+from pathlib import Path
 from unittest.mock import Mock, patch
 
 from agent_world.brain_factory import BrainSpec, create_brains
-
+from agent_world.cli import _resolve_new_run, build_parser
 from agent_world.interface import build_dynamic_observation, build_observation, build_static_context
+from agent_world.managed_runs import build_cell_command
 from agent_world.markets import load
 from agent_world.models import Position, WorldConfig
 from agent_world.world import WorldEngine
@@ -55,6 +58,70 @@ class MarketTests(unittest.TestCase):
         ]}})
         self.engine.tick({self.b.id: {"actions": [dict(type="accept_trade", trade_id="trade-1")]}})
         self.assertEqual(self.state.market_history[0]["seller_id"], self.b.id)
+
+    def test_matched_reservation_worlds(self):
+        def config(label):
+            root = Path(__file__).resolve().parents[1] / "configs/run-configs"
+            obj = json.loads((root / f"markets-{label}.example.json").read_text())
+            command = build_cell_command(obj, 11, Path("/dry-run"))
+            args = build_parser().parse_args(command[3:])
+            cfg, _ = _resolve_new_run(args)
+            self.assertEqual(args.agents, 10)
+            return cfg
+
+        control = config("b2d")
+        b3, regional = config("b3"), config("b3b")
+        self.assertEqual(b3, replace(control, supply_commitments=True))
+        self.assertEqual(regional, replace(b3, regional_sites=True))
+        with self.assertRaises(ValueError):
+            replace(regional, productive_sites=False)
+        for size in (16, 32):
+            def create(cfg):
+                return WorldEngine.create(replace(cfg, width=size, height=size),
+                                          [str(i) for i in range(10)]).state
+
+            a, b = create(b3), create(regional)
+            self.assertEqual(a.agents, b.agents)
+            self.assertEqual(a.structures, b.structures)
+            def totals(state):
+                tiles = [t for row in state.tiles for t in row]
+                return (sum((t.resources for t in tiles), Counter()),
+                        Counter(t.site_bonus for t in tiles), [t.terrain for t in tiles])
+
+            self.assertEqual(totals(a), totals(b))
+            self.assertEqual(build_static_context(build_observation(a, "agent-1")["world"]),
+                             build_static_context(build_observation(b, "agent-1")["world"]))
+            for y, row in enumerate(b.tiles):
+                for x, tile in enumerate(row):
+                    if "stone" in tile.site_bonus:
+                        self.assertTrue(x >= size // 2 and y < size // 2)
+                    if "wood" in tile.site_bonus:
+                        self.assertTrue(x < size // 2 and y < size // 2)
+                    if "farm" in tile.site_bonus or "fiber" in tile.site_bonus:
+                        self.assertTrue(x >= size // 2 and y >= size // 2)
+                    if tile.terrain == "water" and tile.resources["food"] > 1:
+                        self.assertTrue(x < size // 2 and y >= size // 2)
+            self.assertTrue(any(t.terrain == "water" and t.resources["food"] > 1
+                                for row in b.tiles for t in row))
+
+    def test_reserve_before_mining_then_deliver_at_order(self):
+        self.start(productive_sites=True, regional_sites=True, supply_commitments=True,
+                   physical_contracts=True, local_contracts=True)
+        self.b.position = Position(12, 4)
+        self.b.inventory.clear()
+        self.post(lots=1)
+        self.assertEqual(self.see(self.b)["open_trades"][0]["distance_to_stall"], 8)
+        self.act(self.b, "reserve_order", trade_id="trade-1")
+        self.assertEqual(self.see(self.b)["active_commitments"][0]["lots"], 1)
+        self.act(self.b, "mine", resource="stone")
+        self.assertGreater(self.b.inventory["stone"], 0)
+        self.act(self.b, "deliver_order", commitment_id="supply-1")
+        self.assertFalse(self.state.market_history)
+        self.b.position = self.a.position
+        self.act(self.b, "deliver_order", commitment_id="supply-1")
+        self.assertEqual(self.state.market_history[0]["commitment_id"], "supply-1")
+        self.assertEqual(self.b.inventory["wood"], 1)
+        self.assertEqual(self.a.inventory["stone"], 1)
 
     def test_opt_in(self):
         with self.assertRaises(ValueError):
