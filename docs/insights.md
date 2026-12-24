@@ -22,6 +22,10 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-23 — An expired wood order became a store with individual accounts
+
+**Opus 5.6 completed a four-wood purchase despite two failed acceptances and an expired order, then kept verifiable individual balances in the resulting store.** Seed 11 trade-13 failed on carrying capacity. Agent 5 built directly, agent 3 paid four food and granted access, and the order expired at tick 60. At 77 the owner flagged six missing food. Agent 5's explanation matched its actual tick-75 withdrawal and its remaining balance of 20 out of 57. Accounting was fallible elsewhere. In seed 73 a one-fiber shelter grant drew three successful payments. See [the v9 comparison and ledger lines](opus56-v9-exchange.md).
+
 ## 2026-12-22 — Buyers brought the wood for a miner's shelter
 
 **In B2d one generalist obtained all eight wood for a shelter through
