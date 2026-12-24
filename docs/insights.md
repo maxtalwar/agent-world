@@ -22,6 +22,31 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-24 — A traveling buyer returned to a second delivery at home
+
+**One agent participated in every B3b trade and resold a stone that arrived
+at its home stall while it was buying another stone across the map.**
+At tick 90 agent 6 took two preserved food from agent 5's offer at (11,11),
+leaving stone as item-9. At 91 agent 5 bought a different stone for two
+preserved food at (2,9), carried it east and supplied farm upkeep at 94.
+At 95 it collected item-9 and sold that stone to agent 3 for four coins.
+Agent 3 collected item-10 and supplied its farm at 96. Agent 5's stated
+purpose for the western trip was upkeep. The surplus sale shows opportunistic
+resale, with no evidence it planned the trip for arbitrage.
+
+Neither B3 nor B3b attempted reserve_order. B3 agent 9 saw trade-29 without
+wood at 103, chopped one at 104 and sold it at 105. The second lot expired.
+B3 completed 18 transactions across six recurring pairs, B3b five across
+four pairs. The regional layout saw one of 26 mining actions at boosted
+sites versus 15 of 22 in B3. One world per condition cannot establish a
+geography effect.
+
+Seed 11, ten generalists, 120 ticks, requested Astra 6.3 low, commit
+`12ef5ab`. See `runs/managed/astra-markets-{b3,b3b}-20261223/seed-11/`,
+`run.jsonl` (agent_observation, agent_response, accept_trade, pick_up,
+maintain_structure), `run-snapshot.json` (trades and market_history) and
+[experimental settings](market-experiments.md).
+
 ## 2026-12-23 — An expired wood order became a store with individual accounts
 
 **Opus 5.6 completed a four-wood purchase despite two failed acceptances and an expired order, then kept verifiable individual balances in the resulting store.** Seed 11 trade-13 failed on carrying capacity. Agent 5 built directly, agent 3 paid four food and granted access, and the order expired at tick 60. At 77 the owner flagged six missing food. Agent 5's explanation matched its actual tick-75 withdrawal and its remaining balance of 20 out of 57. Accounting was fallible elsewhere. In seed 73 a one-fiber shelter grant drew three successful payments. See [the v9 comparison and ledger lines](opus56-v9-exchange.md).
