@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "run_id": "markets-b3e-example",
+  "kind": "experiment",
+  "recipe": "participant-v9",
+  "question": "Does one Opus agent initiate lasting commerce among Astra neighbors in B3C?",
+  "model": {
+    "population": [
+      "9@codex:gpt-6.3-astra",
+      "1@claude:claude-opus-5-6"
+    ],
+    "reasoning_effort": "low"
+  },
+  "seeds": [
+    11
+  ],
+  "world": {
+    "overrides": {
+      "local_stalls": true,
+      "practice_returns": true,
+      "productive_sites": true,
+      "recurring_inputs": true,
+      "standing_orders": true,
+      "market_layout": "central",
+      "physical_contracts": true,
+      "local_contracts": true,
+      "supply_commitments": true,
+      "trade_notice_radius": 2
+    }
+  },
+  "runtime": {
+    "ticks": 120,
+    "max_workers": 10,
+    "provider_max_workers": {
+      "codex": 9,
+      "claude": 1
+    },
+    "quota_wait_hours": 24
+  },
+  "harness": {
+    "startup_health_check_tick": 5,
+    "assignment_strategy": "stratified",
+    "assignment_seed": 11
+  }
+}

@@ -101,6 +101,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                 "move_cost": TERRAIN_RULES[tile.terrain].move_cost,
                 "resources": dict(tile.resources),
                 **({"site_bonus": list(tile.site_bonus)} if tile.site_bonus else {}),
+                **({"material_regrowth": tile.material_regrowth} if tile.material_regrowth != 1.0 else {}),
                 "claimed_by": tile.claimed_by,
                 "access_granted": _controls_owner(agent, tile.claimed_by) or _has_access_grant(agent, tile.access),
                 "item_piles": piles,
@@ -215,7 +216,7 @@ def _full_observation(state: WorldState, agent_id: str) -> dict[str, Any]:
                if getattr(state.config, "hidden_world_mode", "off") != "off" else {}),
             **({"investment_mode": state.config.investment_mode}
                if getattr(state.config, "investment_mode", "off") != "off" else {}),
-            **{key: True for key in ("practice_returns", "productive_sites", "recurring_inputs")
+            **{key: True for key in ("practice_returns", "productive_sites", "recurring_inputs", "concentrated_materials")
                if getattr(state.config, key)},
             "geography_mode": getattr(state.config, "geography_mode", "shared_oasis"),
             "specialization_mode": getattr(state.config, "specialization_mode", "generalists"),
@@ -719,6 +720,8 @@ def _render_static_context(world: dict[str, Any]) -> str:
         ])
     if world.get("productive_sites"):
         lines.append("- Local site_bonus adds 1 to listed extraction yields within stock and bag limits, or 3 to farm work before seasonal scaling.")
+    if world.get("concentrated_materials"):
+        lines.append("- Local material_regrowth multiplies regrowth of forest wood, mountain stone and ore, and plains fiber.")
     if world.get("recurring_inputs"):
         lines.append("- Owners and contributors can maintain_structure. Each bill consumes one unit. upkeep_cycle lists repeating inputs, current first. A missed bill stays due.")
         lines.append("- Maintenance cycles: " + ", ".join(
@@ -880,6 +883,8 @@ def _slim_tile(tile: dict[str, Any]) -> dict[str, Any]:
     resources = {item: qty for item, qty in tile.get("resources", {}).items() if qty}
     if resources:
         slim["r"] = resources
+    if "material_regrowth" in tile:
+        slim["material_regrowth"] = tile["material_regrowth"]
     if tile.get("site_bonus"):
         slim["site_bonus"] = tile["site_bonus"]
     if tile.get("claimed_by"):

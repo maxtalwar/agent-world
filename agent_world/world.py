@@ -39,7 +39,7 @@ from agent_world.hidden_world import (
     tuning as hidden_tuning,
     winter_regrowth_factor,
 )
-from agent_world.maps import build_standard_tiles, find_specialist_spawn, specialist_profile
+from agent_world.maps import REGIONAL_MATERIALS, build_standard_tiles, find_specialist_spawn, specialist_profile
 from agent_world.rules import (
     BASE_WAIT_ENERGY_RECOVERY,
     CONSUMABLE_EFFECTS,
@@ -2525,7 +2525,10 @@ class WorldEngine:
                     maximum = self._resource_regen_capacity(rule.base_resources.get(resource, 0))
                     if maximum <= 0 or tile.resources[resource] >= maximum:
                         continue
-                    if self.rng.random() < min(1.0, self.state.config.regen_rate_for(tile.terrain, resource) * regen_factor):
+                    rate = self.state.config.regen_rate_for(tile.terrain, resource)
+                    if self.state.config.concentrated_materials and resource in REGIONAL_MATERIALS.get(tile.terrain, ()):
+                        rate *= tile.material_regrowth
+                    if self.rng.random() < min(1.0, rate * regen_factor):
                         tile.resources[resource] += 1
                 if any(
                     self.state.structures[sid].type == "farm_plot"
@@ -3336,7 +3339,7 @@ class WorldEngine:
             del config["market_layout"]
         for name in ("local_stalls", "trade_notice_radius", "practice_returns", "productive_sites", "recurring_inputs",
                      "standing_orders", "build_markets", "supply_commitments",
-                     "physical_contracts", "local_contracts", "regional_sites"):
+                     "physical_contracts", "local_contracts", "regional_sites", "concentrated_materials"):
             if not config[name]:
                 del config[name]
         if not self._hidden_world():

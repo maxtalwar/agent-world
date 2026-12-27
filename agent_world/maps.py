@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, deque
 from typing import Mapping
 
 from agent_world.models import Position, Tile, WorldConfig
@@ -270,6 +270,45 @@ def _concentrate_sites(tiles: list[list[Tile]], config: WorldConfig) -> None:
                     stock[item] -= moved
                     tile.resources[item] += moved
                     needed -= moved
+
+
+    if config.concentrated_materials:
+        for terrain, anchor in anchors.items():
+            places = sorted(
+                (p for p in positions if tiles[p.y][p.x].terrain == terrain),
+                key=lambda p: (p.distance_to(anchor), _stable_noise(p.x, p.y, config.seed, 53)),
+            )
+            _regional_materials([tiles[p.y][p.x] for p in places], config)
+
+
+REGIONAL_MATERIALS = {"forest": ("wood",), "mountain": ("stone", "ore"), "plains": ("fiber",)}
+
+
+def _regional_materials(ordered: list[Tile], config: WorldConfig) -> None:
+    """Allocate half the terrain's potential regrowth to the nearest quarter."""
+    if not ordered:
+        return
+    count = (len(ordered) + 3) // 4
+    centers, outskirts = ordered[:count], ordered[count:]
+    for tile in centers:
+        tile.material_regrowth = 0.5 + 0.5 * len(ordered) / count
+    for tile in outskirts:
+        tile.material_regrowth = 0.5
+
+    # Stock each center up to its ordinary cap. Spread withdrawals across
+    # outlying sites so that every stocked donor keeps at least one unit.
+    terrain = ordered[0].terrain
+    for item in REGIONAL_MATERIALS[terrain]:
+        base = TERRAIN_RULES[terrain].base_resources[item]
+        capacity = 2 * _scaled_resources({item: base}, config.resource_base_multiplier)[item]
+        donors = deque(t for t in outskirts if t.resources[item] > 1)
+        for tile in centers:
+            while tile.resources[item] < capacity and donors:
+                donor = donors.pop()
+                donor.resources[item] -= 1
+                tile.resources[item] += 1
+                if donor.resources[item] > 1:
+                    donors.appendleft(donor)
 
 
 def tiles_from_rows(rows: list[str], resource_base_multiplier: float = 1.0) -> list[list[Tile]]:

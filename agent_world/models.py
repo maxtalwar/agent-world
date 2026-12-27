@@ -107,6 +107,7 @@ class WorldConfig:
     practice_returns: bool = False
     productive_sites: bool = False
     regional_sites: bool = False
+    concentrated_materials: bool = False
     recurring_inputs: bool = False
     standing_orders: bool = False
     market_layout: str = "none"
@@ -150,6 +151,8 @@ class WorldConfig:
             raise ValueError("specialization_mode must be generalists or specialists")
         if self.economy_mode not in {"baseline", "commerce", "organic"}:
             raise ValueError("economy_mode must be baseline, commerce, or organic")
+        if self.concentrated_materials and not self.regional_sites:
+            raise ValueError("concentrated_materials requires regional_sites")
         if self.regional_sites and not self.productive_sites:
             raise ValueError("regional_sites requires productive_sites")
         if self.market_layout not in ("none", "central", "regional"):
@@ -158,7 +161,7 @@ class WorldConfig:
             raise ValueError("Markets and supply commitments require standing_orders")
         for name in ("practice_returns", "productive_sites", "recurring_inputs",
                      "standing_orders", "build_markets", "supply_commitments",
-                     "physical_contracts", "local_contracts", "regional_sites"):
+                     "physical_contracts", "local_contracts", "regional_sites", "concentrated_materials"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError(f"{name} must be a boolean")
             if getattr(self, name) and (self.world_revision != "current" or self.economy_mode != "organic"):
@@ -455,6 +458,7 @@ class Tile:
     claimed_by: str | None = None
     access: set[str] = field(default_factory=set)
     site_bonus: tuple[str, ...] = ()
+    material_regrowth: float = 1.0
 
     def public_summary(self, include_private: bool = False) -> dict[str, Any]:
         data: dict[str, Any] = {
@@ -464,6 +468,8 @@ class Tile:
             "structures": list(self.structure_ids),
             "item_piles": list(self.item_pile_ids),
         }
+        if self.material_regrowth != 1.0:
+            data["material_regrowth"] = self.material_regrowth
         if self.site_bonus:
             data["site_bonus"] = list(self.site_bonus)
         if include_private:

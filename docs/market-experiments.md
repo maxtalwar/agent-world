@@ -1,10 +1,10 @@
 # Local markets and supply commitments
 
-These are optional laboratory conditions for current organic worlds. All eight
-examples use seed 11, Astra 6.3 low, generalists, local stalls, practice returns,
-productive sites and recurring inputs. They leave the objectives, survival
-mechanics and starting occupations alone. No currency, price schedule or
-trading role is assigned.
+These are optional laboratory conditions for current organic worlds. All examples
+use seed 11, generalists, local stalls, practice returns, productive sites and
+recurring inputs. They use Astra 6.3 low except for one Opus 5.6 agent in B3e.
+Agents inherit the organic world's four coins each. They choose whether to
+use them. No prices or trading roles are assigned.
 
 | Example under `configs/run-configs/` | Comparison | Question |
 | --- | --- | --- |
@@ -15,9 +15,12 @@ trading role is assigned.
 | `markets-b2d.example.json` | B2c plus local contract discovery | Can agents find counterparties and sustain exchange locally? |
 | `markets-b3.example.json` | B2d plus reservations | Does having a guaranteed buyer lead to production after agreement? |
 | `markets-b3b.example.json` | B3 with separated productive regions | Do suppliers and repeat customers develop across regions? |
+| `markets-b3c.example.json` | B3 with two-tile order notices | Does local discovery concentrate trade? |
+| `markets-b3d.example.json` | B3c with strong regional production | Do regions develop recurring supply relationships? |
+| `markets-b3e-{b3c,b3d}.example.json` | One matched mixed world | Does commerce spread among neighbors of the Opus agent? |
 | `markets-b4.example.json` | Combined regional exploration | Do terms differ between places, and do agents move goods between them? |
 
-B1 through B3b run for 120 ticks with 10 agents on 16 by 16 maps. B4 uses
+B1 through B3e run for 120 ticks with 10 agents on 16 by 16 maps. B4 uses
 30 agents, 240 ticks, a 32 by 32 dispersed map, three prebuilt sites and
 voluntary construction. Existing movement, roads and carrying limits apply.
 B4 changes several variables together. It cannot isolate the effect of geography.
@@ -127,6 +130,54 @@ For each reservation, check inventory at agreement, subsequent production,
 delivery, cancellation and default. Count supplier and customer pairs across
 regions and follow goods and proceeds after delivery. Compare B3 against
 B2d for reservations and B3b against B3 for geography.
+
+## Local information, material supply and a mixed population
+
+B3c uses the B3 map and sets `trade_notice_radius` to two. Both market and
+standalone listings are now visible in ordinary sight. Remote reservation
+of a standalone order has the same two-tile limit. An agent's own listings,
+existing obligations and dated inspection notes still travel with it.
+Compare against B3 for the change from eight tiles to two.
+
+B3d keeps that range and uses B3b's regional layout with
+`concentrated_materials`. For each terrain, the nearest quarter of tiles
+(rounded up) to the regional center draws stock from outlying tiles up to
+the ordinary regrowth cap. Each stocked donor retains at least one unit.
+This affects forest wood, mountain stone and ore, and plains fiber. The
+initial totals, wild food and water rules, and ordinary yield bonuses are
+preserved relative to B3b. Resources outside these regions remain usable.
+
+Half of each material's base regrowth budget is distributed evenly across
+its terrain, the other half across the center tiles. For N tiles and K
+center tiles, the multipliers are 0.5 outside and 0.5 + N/(2K) inside.
+Agents see the local multiplier only within sight. Actual growth depends
+on depletion, seasons and the probability cap. The seed-11 map places
+252 of 497 wood and 140 of 273 stone in the respective centers.
+B3c versus B3d tests the combined regional design. B3b versus B3d changes
+both order range and concentration.
+
+### Selecting one B3e world
+
+After comparing B3c and B3d, choose **one** matched config. Both templates
+share a run ID so the managed runner cannot accidentally start both under
+that ID. Prefer the environment with repeat local exchange and multiple
+separate groups of traders that an intermediary might connect. Record the
+choice before examining the mixed result.
+
+- `markets-b3e-b3c.example.json` matches B3c.
+- `markets-b3e-b3d.example.json` matches B3d.
+
+Assignment seed 11 selects agent 8 for Claude Code Opus 5.6 low and the
+other nine for Codex Astra 6.3 low. The world seed is also 11. Everyone
+has the same generalist rules and objectives. The Opus slot has at most
+120 scheduled decisions, with additional calls possible on retries.
+
+Compare who initiates successful offers, whether previously disconnected
+pairs start exchanging, and whether Astra agents repeat transactions or
+maintain shared facilities independently of agent 8. Trace informal payments
+against speech and inventories to avoid counting a single bargain twice.
+Compare agent 8 with its original slot in the corresponding Astra world.
+One placement cannot establish a general model effect.
 
 ## Reading results
 
