@@ -22,6 +22,28 @@ masqueraded as model behavior — append an entry.** Rules:
 - Routine results (model X scored Y) belong in benchmark reports, not here.
   The bar is: would a researcher who read every leaderboard still be surprised?
 
+## 2026-12-27 — A jointly built shelter hosted every Astra High trade
+
+**All three formal exchanges in the unmodified v9 high-effort world involved
+the three builders of structure-15, at that shelter.** Agents 5, 10 and 3
+built it at (13,7) over ticks 19–28. Agent 10 bought one food from 3 at
+tick 31 and two from 5 at 35, each for one coin per food. At 52 agent 5
+asked for wood for one coin. Agent 3 agreed at 53, chopped one wood at
+55 and delivered it at 56. Agent 5 had no wood before settlement, then
+used its only wood to craft a spare tool at 57. That purchase followed
+food sales but could also have been funded from starting coins.
+
+The low-effort seed-11 control posted no trades. It did negotiate access
+at ticks 22–23, with a verified well grant but no reciprocal farm grant
+from agent 3 to 5. Higher effort coincided with a small trading circle.
+A single matched pair cannot identify a reliable effort effect.
+
+See `runs/managed/astra-high-v9-commerce-20261227/seed-11/` and
+`runs/managed/gpt-6-3-astra-v9-20261219/seed-11/` at commit `c6bc306`,
+especially `run.jsonl` (contributions, speech, inventories, trades and
+crafting), `run-usage.jsonl` and `run-report.md`. Both used ten agents
+and 80 ticks. Astra 6.3 identity and effort are requested settings.
+
 ## 2026-12-24 — A traveling buyer returned to a second delivery at home
 
 **One agent participated in every B3b trade and resold a stone that arrived
