@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at_utc": "2026-12-19T09:37:50Z",
+  "updated_at_utc": "2026-12-30T03:28:24Z",
   "suite": "participant-v6",
   "scoring_revision": 2,
   "experiments": [
@@ -1790,6 +1790,27 @@
         "path": "runs/jobs/gpt-6-3-astra-v9-20261219/timing-probe.json",
         "sha256": "652487f330e35fda3c7701a4b0581bb287b40d16b5f0f938089e869a3337db29"
       }
+    },
+    {
+      "model_key": "gemini-4-neon-low-participant-v9",
+      "model_id": "gemini-4-neon-low",
+      "label": "Gemini Neon",
+      "suite": "participant-v9",
+      "kind": "benchmark_trial",
+      "leaderboard_eligible": true,
+      "notes": "Provisional seed 11 only due to Gemini quota. Antigravity low effort on the Google AI plan. Model identity is request-only. Resumed after a quota wait at tick 59.",
+      "runs": [
+        {
+          "run_id": "gemini-4-neon-low-v9-20261229:seed-11",
+          "seed": 11,
+          "report_path": "runs/managed/gemini-4-neon-low-v9-20261229/seed-11/run-report.json",
+          "kind": "benchmark_trial"
+        }
+      ],
+      "timing_probe": {
+        "path": "runs/jobs/gemini-4-neon-low-v9-20261229/timing-probe.json",
+        "sha256": "09a9802a36cf579431e72222a9d501dd793f28fb8f95987685e35d1ffdcefbcf"
+      }
     }
   ],
   "benchmark_acceptances": [
@@ -2133,6 +2154,16 @@
       "seed": 41,
       "approved_at": "2026-11-29",
       "reason": "Owner-approved provisional two-seed admission (seeds 11 and 41) because of Fable cost; seed 73 not run. Not certified."
+    },
+    {
+      "report_path": "runs/managed/gemini-4-neon-low-v9-20261229/seed-11/run-report.json",
+      "report_sha256": "466c0d50ee1c228c84dad4d74225b04a1375aec937c13a7541d2f22f2d9c1f56",
+      "model": "gemini-4-neon-low",
+      "recipe": "participant-v9",
+      "recipe_sha256": "20677b3d4b8a1b561a0d4ff98a2ab05b284fe207de81403a44c0c2731be4f31a",
+      "seed": 11,
+      "approved_at": "2026-12-29",
+      "reason": "Owner requested one provisional seed to conserve Gemini quota. Seeds 41 and 73 were omitted."
     }
   ],
   "pricing_review": {

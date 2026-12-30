@@ -5,6 +5,7 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 | Model | Capability | Execution | Production | Cost/run | Mean time/decision |
 |---|---:|---:|---:|---:|---:|
 | GPT-6.3 Astra | 88.8 | 97.7 | 232.9 | $47.15 | 5.55s |
+| Gemini Neon‡ | 81.2 | 95.9 | 234.2 | unavailable | 17.91s |
 | Fable 5.2 | 71.3 | 94.5 | 169.5 | $60.06 | 5.27s |
 | GPT-6.1 Sol | 65.1 | 95.1 | 183.6 | $12.35 | 8.45s |
 | GPT-6.2 Sol | 60.3 | 95.4 | 175.7 | $14.16 | 8.93s |
@@ -15,6 +16,8 @@ Capability rescoring: Final original-population health minus 10% of health lost 
 | Haiku 5.5 | 0.4 | 87.6 | 120.4 | $0.72 | 5.36s |
 | Qwen 4 35B-A3B | 0.1 | 83.7 | 96.3 | $0.32 | 4.32s |
 | GPT-6 Luna | 0.0 | 51.3 | 41.7 | $0.29 | 5.20s |
+
+‡ Gemini Neon is provisional on seed 11 alone due to Google AI usage limits.
 
 † Provisional: owner-approved two-seed result (seeds 11 and 41); seed 73 not run.
 
