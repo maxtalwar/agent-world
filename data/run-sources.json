@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_at_utc": "2026-12-30T03:28:24Z",
+  "updated_at_utc": "2027-01-01T03:42:12Z",
   "suite": "participant-v6",
   "scoring_revision": 2,
   "experiments": [
@@ -2077,6 +2077,19 @@
         "output_including_thinking": 5.0
       },
       "valid_through": "2026-12-31"
+    },
+    {
+      "verified_at": "2027-01-01",
+      "source": "https://blog.google/innovation-and-ai/models-and-research/gemini-models/introducing-gemini-4-neon/",
+      "models": [
+        "gemini-4-neon-low"
+      ],
+      "basis": "Standard Gemini 4 Neon API token rates applied to recorded attempts. Output includes thinking. Original subscription evidence preserved.",
+      "rates_usd_per_million": {
+        "input": 3.0,
+        "cached_input": 0.15,
+        "output_including_thinking": 15.0
+      }
     }
   ],
   "capability_reanalyses": [

@@ -20,3 +20,17 @@ class GeminiPricingTests(unittest.TestCase):
         self.assertFalse(summary["available"])
         self.assertIsNone(historical_cost(summary, "gemini-3.7-flash-medium"))
         self.assertIsNone(historical_cost({**summary, "available": True}, "gemini-3.6-flash-medium"))
+
+    def test_neon_live_and_historical_costs_agree(self):
+        for effort in ("low", "medium", "high", "xhigh"):
+            model = f"gemini-4-neon-{effort}"
+            usage = dict(model=model, prompt_tokens=8196191, cached_tokens=4028106,
+                         completion_tokens=1015515, reasoning_tokens=799680)
+            estimate = summarize_usd_cost([usage])
+            self.assertAlmostEqual(estimate["cost_usd"]["total"], 28.341196, places=6)
+            summary = dict(available=False, unknown_models=[model], models={},
+                           uncached_input_tokens=4168085, cached_input_tokens=4028106,
+                           cache_write_tokens=0, output_tokens=1015515,
+                           reasoning_output_tokens=799680)
+            self.assertEqual(historical_cost(summary, model), 28.341196)
+            self.assertIsNone(historical_cost({**summary, "available": True}, model))
